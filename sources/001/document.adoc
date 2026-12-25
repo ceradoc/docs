@@ -44,7 +44,9 @@ This document:
 
 This document does not specify any individual carrier syntax. Carrier syntaxes
 are specified in CD 3 to CD 7 of this series. The rule governing how a carrier
-syntax declares an extended semantic is specified in CD 2.
+syntax declares an extended semantic is specified in CD 2. The runtimes through
+which the model is reached are specified in CD 8, together with the requirement
+that a document parses to the same canonical model in each of them.
 
 === Conformance
 
@@ -70,6 +72,7 @@ A conforming Ceradoc spoke SHALL:
 == Normative references
 
 * CD 2: The superset principle
+* CD 8: Runtimes and language bindings
 * AsciiDoc Language Documentation
 * CommonMark Specification, Version 0.30
 * ISO/IEC 2382:2015, Information technology -- Vocabulary
@@ -224,6 +227,14 @@ The built-in format names are:
 | yes
 
 | `latex`
+| yes
+| yes
+
+| `rst`
+| yes
+| yes
+
+| `selagraph`
 | yes
 | yes
 

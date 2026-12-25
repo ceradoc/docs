@@ -4,7 +4,7 @@ image:https://github.com/ceradoc/docs/workflows/generate/badge.svg["Build Status
 
 This document is available in its rendered forms here:
 
-* https://ceradoc.github.io/docs/[Ceradoc specifications]
+* https://www.ceradoc.org/docs/[Ceradoc specifications]
 
 == Introduction
 
@@ -33,11 +33,24 @@ CD 4:: Markdown superset
 CD 5:: LaTeX superset
 CD 6:: reStructuredText superset
 CD 7:: Selagraph syntax
+CD 8:: Runtimes and language bindings
 
 Each specification is an independent document with its own clause numbering, so
 it can be cited on its own; the series is bound together by the collection
 manifest, which is what the site generator reads to build the collection index
 and the cross-document navigation.
+
+CD 1 and CD 2 state the architecture and the principle the rest of the series
+depends on. CD 3 to CD 7 each specify one carrier syntax. CD 8 specifies the
+runtimes: one engine written in Rust, and the Ruby, Python and
+TypeScript/JavaScript bindings that reach it, all consuming the same sealed
+grammars and the same canonical document model.
+
+A reader who wants to know which package to install, what each package contains,
+and which carrier syntaxes each runtime reaches should read
+link:https://www.ceradoc.org/docs/[CD 8, *Runtimes and language bindings*].
+That document is also where the runtimes' format reach is stated, including the
+formats the Ruby runtime reaches and the other runtimes do not.
 
 == Document structure
 
@@ -57,6 +70,7 @@ directory per specification.
 `sources/005/document.adoc`::: CD 5: LaTeX superset
 `sources/006/document.adoc`::: CD 6: reStructuredText superset
 `sources/007/document.adoc`::: CD 7: Selagraph syntax
+`sources/008/document.adoc`::: CD 8: Runtimes and language bindings
 
 `.github/workflows/generate.yml`:: the site build and deployment workflow.
 
