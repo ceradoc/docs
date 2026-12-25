@@ -327,9 +327,6 @@ and a third party registers a directive rather than editing the parser.
 | `code`, `code-block`, `sourcecode`, `highlight`
 | source block, with the language argument as the block's language
 
-| `math`
-| stem block
-
 | `contents`, `toc`
 | table of contents node
 
@@ -349,7 +346,7 @@ generic block whose type is lost.
 [[not-read]]
 === Directives that are not read as their construct
 
-Four directives this series previously specified are read through that last row
+Five directives this series previously specified are read through that last row
 rather than as the construct they name. They are stated here so that no reader
 discovers it from a silent failure.
 
@@ -361,6 +358,8 @@ discovers it from a silent failure.
   nested-list bodies are preserved verbatim inside the open block.
 * A `raw` directive is preserved as an open block rather than as a passthrough
   block, so its content survives but its raw-format assertion does not.
+* A `math` directive is preserved as an open block rather than as a stem block,
+  so its argument and body survive but its mathematics assertion does not.
 * A `role` directive is preserved as an open block rather than honoured as a role
   declaration, so a role the document declares in itself is retained as a named
   construct and not registered as a new inline type.
@@ -456,7 +455,7 @@ A role is inline markup whose meaning is named.
 | cross-reference element, target the phrase
 
 | anonymous reference (`` `text`__ ``)
-| link element
+| cross-reference element, target the phrase
 
 | footnote reference (`[1]_`)
 | footnote element
