@@ -842,9 +842,11 @@ The term, its fields and its definition are preserved; the spelling is not.
 [[limits]]
 == Limits of the implementation
 
-Three limits are stated so that no reader discovers them from a silent failure.
-They are limits of the implementation and not decisions of the syntax, and this
-document remains normative where the two differ.
+The limits of the implementation are stated so that no reader discovers them
+from a silent failure. They are limits of the implementation and not decisions
+of the syntax, and this document remains normative where the two differ. The
+first three are limits of what a round-trip preserves; the last is a limit of
+which lane the spoke parses through.
 
 Metadata nesting is normalized, per <<normalizations>>.:: A consumer that needs
 the source layout of a metadata block, as opposed to its entry tree, does not
