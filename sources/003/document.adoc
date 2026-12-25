@@ -510,8 +510,9 @@ Only the admonition style registry is open to a third party without a code
 change. The bibliography declaration and the term forms name a fixed vocabulary,
 and a party that needs a further section-level or inline-level semantic type in
 this spoke cannot declare it today; that is a limitation of this spoke rather
-than of the principle, and CD 7 specifies a carrier syntax in which the type
-value is open by construction.
+than of the principle, and the
+link:https://www.selagraph.org/docs/[Selagraph specification] describes a
+carrier syntax in which the type value is open by construction.
 
 == Known gaps
 

@@ -43,10 +43,12 @@ This document:
 * states the conformance criteria for a model layer and for a spoke.
 
 This document does not specify any individual carrier syntax. Carrier syntaxes
-are specified in CD 3 to CD 7 of this series. The rule governing how a carrier
-syntax declares an extended semantic is specified in CD 2. The runtimes through
-which the model is reached are specified in CD 8, together with the requirement
-that a document parses to the same canonical model in each of them.
+are specified in CD 3 to CD 6 of this series; the Selagraph syntax is specified
+by the link:https://www.selagraph.org/docs/[Selagraph specifications]. The rule
+governing how a carrier syntax declares an extended semantic is specified in
+CD 2. The runtimes through which the model is reached are specified in CD 8,
+together with the requirement that a document parses to the same canonical
+model in each of them.
 
 === Conformance
 
