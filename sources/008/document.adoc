@@ -352,7 +352,9 @@ The reason is one gap and not three. The declarative lane requires an artifact
 carrying a `model_bindings` table, and the engine rejects an artifact that lacks
 one. Producing that table means re-expressing a format's capture-tree walk as
 binding rules whose `via:` hooks must already exist in the engine's hook table,
-and for these formats they do not. The gap is tracked as ceradoc-rs#30.
+and for these formats they do not. The gap is tracked as ceradoc-rs#30, whose
+stated scope names the hook sets for LaTeX and Selagraph; reStructuredText is in
+the same position by the same mechanism.
 
 The consequence is stated rather than implied: those three formats get none of
 the cross-runtime guarantees the engine's formats have, and a document written in

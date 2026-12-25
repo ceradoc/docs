@@ -573,7 +573,9 @@ Its parse lane is the same as the LaTeX spoke's: the spoke compiles its artifact
 without a bindings table and parses through the Parsanol PARG artifact lane,
 because the engine's declarative bindings lane requires a `model_bindings` table
 whose `via:` hooks do not yet exist for this format. The gap is tracked as
-ceradoc-rs#30 and CD 8 specifies what follows from it.
+ceradoc-rs#30, whose stated scope names the hook sets for LaTeX and Selagraph;
+this format is in the same position by the same mechanism. CD 8 specifies what
+follows from it.
 
 Where this document and the declared grammar disagree, the grammar is
 authoritative and this document is defective.
