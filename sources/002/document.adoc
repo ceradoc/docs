@@ -1,0 +1,446 @@
+= CD 2: The superset principle
+:docnumber: 2
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: The superset principle
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series. It states the
+principle that the rest of the series depends on: a carrier syntax declares the
+semantics it carries, and declaring a new semantic is the addition of data, not
+the modification of a parser.
+
+== Introduction
+
+Most markup processors answer the question "what does this document mean?" by
+consulting a fixed table buried in the implementation. A paragraph means
+paragraph. A block quote means block quote. Anything the table does not list is
+either an error or it is silently ignored.
+
+That design has a consequence that surfaces as a scaling problem rather than as
+a bug. Every new kind of content — a requirement, a recommendation, a
+conformance test, a permission, a term with a provenance, a review annotation —
+requires a change to the table, and therefore to the code that consults it. The
+set of meanings a document can carry is closed, and it is closed at the pace of
+the processor's release cycle.
+
+Ceradoc takes the opposite position. Ceradoc does not parse a fixed dialect of
+a markup language. It parses an *extendable superset* of that language, so that a
+document can carry an open-defined set of expanded semantics. The syntax is a
+/carrier/. The semantics it carries are /declared/.
+
+=== Purpose and scope
+
+This document:
+
+* states the superset principle as a normative requirement;
+* enumerates the declaration mechanisms by which a carrier syntax declares an
+  extended semantic;
+* states the requirement that a new semantic type is the addition of data, not
+  the modification of a parser;
+* states the requirement that an unknown semantic is preserved rather than
+  discarded;
+* cites the prior art for the approach and identifies what this series takes
+  from it.
+
+This document specifies the principle. The individual carrier syntaxes are
+specified in CD 3 to CD 7.
+
+=== Conformance
+
+A conforming Ceradoc parser SHALL:
+
+* accept the whole of the base markup language it claims to carry;
+* accept the declaration mechanisms of <<declaration-mechanisms>> without
+  requiring a code change for each new declared type;
+* resolve a declared semantic type by consulting a registry or a declaration,
+  not by a conditional branch written for that type;
+* preserve a declared semantic it cannot resolve, together with the data that
+  declares it;
+* preserve a construct it cannot parse at all, rather than discard it.
+
+A conforming extension — a party adding a semantic type to Ceradoc — SHALL be
+able to do so entirely in data: a registration, a declared mapping, or a type
+value in a module vocabulary. An extension SHALL NOT be required to edit a
+dispatch branch in a parser, a transformer, or a serializer.
+
+== Normative references
+
+* CD 1: Ceradoc generic document model
+* AsciiDoc Language Documentation
+* Metanorma AsciiDoc author documentation, "ModSpec" and "Sections" topics
+
+== Terms and definitions
+
+=== carrier syntax
+a markup language that a document is written in, considered as a vehicle for
+semantics rather than as a closed dialect
+
+=== base language
+the markup language a carrier syntax extends; for the Ceradoc AsciiDoc spoke,
+the AsciiDoc language
+
+=== superset
+a syntax that accepts every construct of its base language and additionally
+accepts the declaration mechanisms of this document
+
+=== semantic type
+the meaning of a construct, identified by a name drawn from a vocabulary
+
+=== declared semantic
+a semantic type that a document asserts for one of its own constructs, by a
+declaration mechanism of this document
+
+=== declaration mechanism
+one of the three syntax forms by which a carrier declares a semantic type
+
+=== registry
+a runtime table that resolves a semantic type name to a behaviour, and that a
+third party can extend without editing the code that consults it
+
+=== declared mapping
+a declaration, attached to a model class, that states how an instance of that
+class is written in a carrier syntax, in a form a generic strategy can execute
+
+=== unknown semantic
+a declared semantic type that the processor has no registry entry for
+
+=== preserved construct
+a construct the processor could not resolve or could not parse, retained in the
+document model together with the data that would have resolved it
+
+== The superset principle
+
+=== Statement
+
+A Ceradoc carrier syntax SHALL be a superset of its base language, and the
+semantics a document carries beyond the base language SHALL be declared in the
+document rather than hardcoded in the processor.
+
+The principle has a positive and a negative half, and both are normative.
+
+Positive:: the superset is *extendable*. The set of semantic types a document
+may carry is not fixed by the processor. A document can carry a semantic type
+the processor has never seen.
+
+Negative:: the extension is *data*. Extending the set is not an act of
+programming. It does not touch a parser branch, a transformer dispatch, or a
+serializer conditional.
+
+=== Why the second half is the important one
+
+A processor can be extendable and still fail the principle. If every extension
+requires editing a dispatch table in the parser, then the set of meanings is
+open in principle and closed in practice: it is open to whoever holds commit
+access and closed to everyone else.
+
+The negative half is therefore stated as a requirement on the implementation,
+not as an aspiration. A conforming implementation resolves a semantic type by
+consulting a registry or a declaration. A conforming implementation does not
+contain a conditional branch per semantic type, because the existence of that
+branch is what makes the extension a code change.
+
+=== The consequence for a document
+
+Because the semantics are declared, a document remains meaningful when it is
+read by a processor that does not know all of its semantic types. An unknown
+type is carried as an unknown type. The document is not rejected, and the
+construct is not degraded to something it is not.
+
+This is what distinguishes a carrier from a dialect. A dialect either knows a
+construct or does not. A carrier always carries the construct; the question is
+only whether the reader can interpret it.
+
+[[declaration-mechanisms]]
+== Declaration mechanisms
+
+A carrier syntax declares a semantic type by one of three mechanisms. All three
+are data. A conforming spoke SHALL implement at least the first two.
+
+[cols="1,2,2",options="header"]
+|===
+| Mechanism | Declaration form | Resolved by
+
+| Block attribute or role
+| an attribute list or role naming the type
+| a registry of type names
+
+| Typed block marker
+| a block whose marker carries a type name
+| a registry of type names
+
+| Declared mapping
+| a declaration on a model class stating the construct's carrier form
+| a generic strategy that executes the declaration
+|===
+
+=== Block attribute and role
+
+The first mechanism declares the type of a block in an attribute list or a role
+that precedes it. The construct itself is an ordinary block of the base
+language; the declaration is what says what it means.
+
+An admonition style is the smallest case. `NOTE`, `TIP`, `WARNING`, `CAUTION`,
+`IMPORTANT`, `EDITOR`, `TODO` and the generic `ADMONITION` are the built-in
+styles, and the set is extendable by registration:
+
+[source,asciidoc]
+----
+[NOTE]
+====
+Built-in styles are known to every conforming AsciiDoc spoke.
+====
+----
+
+The conformance requirement is in how the style is resolved. The built-in styles
+are a frozen list, custom styles are added by registering a name, and the
+dispatch code consults the registry. A party that needs a `SAFETY` admonition
+registers `safety`; it does not edit the transformer. The registry is the single
+source of truth for which positional attribute names map to an admonition, and
+it is consulted by every transformer that has to decide between an admonition
+and the block's native type.
+
+A type declared this way may also be parameterized. The attribute list can
+carry the type as one named attribute among others, which lets a single block
+form express a family of types.
+
+=== Typed block marker
+
+The second mechanism puts the type name in the block's own marker, so that the
+construct is not an ordinary base-language block with a label but a block whose
+form announces its type.
+
+The Ceradoc Markdown spoke implements this with the extension block: the marker
+is a run of colons, the first word is the type name, and an optional attribute
+list carries the identifier and any named values.
+
+[source,markdown]
+----
+::: requirement{#req-1 identifier=/req/pdf/header}
+The processor SHALL implement all CommonMark features.
+:::
+----
+
+The type name is the role. Nothing about the block form is specific to
+`requirement`; the same form carries any type name, which is exactly the point.
+A conforming spoke SHALL treat the type name as an open vocabulary.
+
+=== Declared mapping
+
+The third mechanism is less visible in a document and more important in the
+implementation. A model class declares how an instance of that class is written
+in the carrier syntax, and one generic strategy renders every such
+declaration.
+
+The declaration states the line composition: each line names a field, a format,
+how the field renders, whether a newline terminates it, and under what
+condition it is emitted at all. The document header of the AsciiDoc spoke is
+declared as four lines — an optional anchor, the title, the author, the
+revision — and the paragraph is declared as a title, an anchor, an attribute
+list and the content, with a named spacing policy for the trailing newline.
+
+The consequence is that the serializer contains no per-class conditional for
+any model that declares its form. Adding a fixed-shape block element is writing
+a declaration, which is data. The declaration is stored on the model and
+consumed by the generic strategy; it is not an inheritance of a rendering
+method, because a model that renders itself has taken on the serializer's
+responsibility (see CD 1).
+
+=== Choosing a mechanism
+
+The three mechanisms are not alternatives to be chosen by taste.
+
+* Use a block attribute or role when the base language already has a block of
+  the right shape and only the meaning is new.
+* Use a typed block marker when the base language has no block of the right
+  shape, so the form itself has to carry the type.
+* Use a declared mapping when the question is how a model class is written out,
+  which is a question about serialization rather than about syntax.
+
+In practice a new semantic type uses the first two to be read and the third to
+be written.
+
+== A new semantic type is data
+
+=== The requirement
+
+Adding a semantic type to a conforming implementation SHALL NOT require a change
+to any of the following:
+
+* a parser rule;
+* a dispatch branch in a transformer;
+* a conditional in a serializer;
+* a closed list of permitted type names.
+
+It SHALL be achievable by one or more of: registering a type name, writing a
+declared mapping on a model class, or declaring a type value in a module
+vocabulary.
+
+=== The test
+
+The requirement is testable, and this series intends that it be tested. The
+test is procedural:
+
+. Take a conforming implementation.
+. Add a semantic type it has never seen, using only data.
+. Parse a document that uses the type.
+. Confirm the construct is present in the document model with its type intact.
+. Confirm no source file of the implementation changed.
+
+An implementation for which step 5 cannot be satisfied does not conform,
+regardless of how many semantic types it ships with.
+
+=== What this does not require
+
+The principle does not require that an unknown type be /interpreted/. A
+processor that has no semantics for `conformance_test` cannot validate a
+conformance test, and this document does not ask it to. The requirement is that
+the type and its content survive, so that a processor that does know the type
+can act on them downstream.
+
+== Preservation of the unknown
+
+=== The rule
+
+A conforming processor SHALL preserve a construct it cannot resolve or cannot
+parse. It SHALL NOT discard it, and it SHALL NOT degrade it to a construct of a
+different type without recording that it did so.
+
+Silent discard is the failure mode this series treats most seriously, because it
+is the only one that is invisible. A parse error is visible: the run fails and
+the author is told. A silently discarded construct produces plausible output
+and a document that says less than its author wrote.
+
+=== Preservation of an unresolved semantic type
+
+When a declared type has no registry entry, the processor SHALL retain:
+
+* the construct's content, in order;
+* the declared type name, verbatim;
+* the attribute list or arguments that accompanied the declaration.
+
+The construct is carried as an unknown-typed node. It is not collapsed to the
+base-language block it syntactically resembles, because that collapse loses the
+one fact the author was asserting.
+
+=== Preservation of an unparsable construct
+
+When a construct cannot be parsed at all, the processor SHALL retain it as a
+preserved construct carrying its verbatim text.
+
+The Ceradoc grammars implement this as a final alternative in the document
+rule: a position at which no rule matches is captured as an unparsed character
+rather than aborting the parse. The LaTeX spoke implements the same rule one
+level up, retaining an environment it does not recognize together with its name
+and verbatim body.
+
+[source,text]
+----
+recognized construct  ->  typed node
+unrecognized type     ->  unknown-typed node, type name retained
+unparsable construct  ->  preserved construct, verbatim text retained
+----
+
+The three outcomes are distinct and a conforming implementation SHALL keep them
+distinct, because a consumer is entitled to tell a deliberate passthrough from
+a parse failure.
+
+=== Preservation is not licence
+
+Preservation applies to what the processor reads. It does not permit a
+processor to emit a preserved construct where a typed node was available, and it
+does not excuse a spoke from lowering a node it can lower. Preservation is the
+behaviour at the edge of the model's knowledge, not a substitute for the model.
+
+== Normalization profiles
+
+A carrier syntax may also be written with native-language conventions that
+replace the markup control characters themselves: fullwidth punctuation in place
+of ASCII, native quotation marks in place of ASCII quotes, native list markers
+in place of ASCII bullets.
+
+A conforming implementation SHALL treat such a convention as a /profile/: a set
+of character mappings applied before parsing, so that the parse itself is
+unchanged. The Ceradoc CJK profile maps fullwidth and CJK punctuation to the
+canonical markup characters — delimiters, bracket aliases, paired markers, list
+markers, fence characters, caption markers and fullwidth digits — and is
+selected by passing the profile name as an input option.
+
+The requirement is the same as elsewhere in this document: a new input
+convention is a new table, not a new parser. Output remains in the canonical
+markup.
+
+== Prior art
+
+The approach of this document has precedent, and this series cites it as prior
+art rather than as something to copy without examination.
+
+Metanorma AsciiDoc extends plain AsciiDoc in four ways: block attribute
+declaration of a section's pre-defined role, typed requirement blocks, term
+encoding, and bibliography encoding. Two of these are directly relevant here.
+
+The first is section declaration by block attribute. A section's role within the
+document is declared by an attribute list preceding it: `[preface]`, and
+`[bibliography]`, and `[appendix,obligation=informative]`. The section is an
+ordinary AsciiDoc section; the attribute list declares what it is within the
+document. This is the block attribute mechanism of <<declaration-mechanisms>>,
+applied at section grain.
+
+The second, and the one this series takes most directly, is type substitution. A
+requirement instance is written with a block type that names the model:
+`[requirement]`, `[recommendation]`, `[permission]`, `[requirements_class]`,
+`[conformance_test]`, `[conformance_class]`, `[abstract_test]`. The decisive
+observation is that `[conformance_test]` and `[requirement,type=conformance_test]`
+are equivalent encodings. A new type is a *type value* plus a definition list
+that carries the model's fields — not new syntax. The block form does not
+change; the type value changes; the fields are data.
+
+That is the negative half of the superset principle, arrived at independently:
+adding a ModSpec type does not require a new block form, because the block form
+was never where the type lived.
+
+This series takes that observation and generalizes it in two directions. First,
+the type value is resolved through a registry rather than a fixed list, so the
+set of types is open to third parties and not only to the implementation.
+Second, the requirement is stated for every carrier syntax Ceradoc supports,
+including the ones — Selagraph in particular — whose design makes the declared
+type the primary construct rather than an extension. CD 7 specifies a syntax in
+which a section's semantic type is declared by a namespaced type value drawn
+from a module vocabulary, which is the same idea with the attribute list
+removed.
+
+== Conformance
+
+=== Conformance of a parser
+
+. The parser SHALL accept the whole of its base language.
+. The parser SHALL implement the block attribute and typed block marker
+  mechanisms.
+. The parser SHALL resolve a semantic type by registry or declaration, not by a
+  per-type branch.
+. The parser SHALL preserve an unresolved semantic type with its name and
+  content.
+. The parser SHALL preserve an unparsable construct verbatim.
+
+=== Conformance of a serializer
+
+. The serializer SHALL render a declared mapping by executing the declaration,
+  not by a per-class conditional.
+. The serializer SHALL emit the declared type name of an unknown-typed node
+  unchanged.
+. The serializer SHALL emit a preserved construct verbatim.
+
+=== Conformance of an extension
+
+. An extension SHALL be expressible as data.
+. An extension SHALL NOT require a change to a parser rule, a dispatch branch,
+  a serializer conditional, or a closed list of type names.
+. An extension SHALL survive a round-trip: a document using the extension,
+  parsed and serialized, SHALL still declare the extension.

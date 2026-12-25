@@ -1,0 +1,365 @@
+= CD 4: Markdown superset
+:docnumber: 4
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: Markdown superset
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series. It specifies the
+Markdown carrier syntax: the CommonMark base, the extensions the Ceradoc
+Markdown spoke reads, and how a Markdown document declares an extended semantic.
+
+== Introduction
+
+Markdown has no extension mechanism of its own. Every substantial Markdown
+dialect therefore extends the language by convention, and the conventions
+differ. The Ceradoc Markdown spoke reads a defined union of those conventions:
+CommonMark as the base, the GitHub Flavored Markdown extensions, the kramdown
+attribute and extension forms, and the Metanorma extension block.
+
+The union is a superset in the sense of CD 2. The base language is accepted
+whole. The extensions are carriers for declared semantics, and the most
+important of them — the extension block — is the typed block marker mechanism of
+CD 2 in its purest form: a block whose marker carries an open type name.
+
+=== Purpose and scope
+
+This document specifies:
+
+* the CommonMark constructs the spoke reads;
+* the extension forms the spoke reads, and which convention each comes from;
+* how a Markdown document declares an extended semantic;
+* frontmatter, includes and embeds;
+* the known gaps, stated as gaps.
+
+As with CD 3, the declared grammar is the single source of truth for what the
+spoke accepts, and this document is defective where the two disagree.
+
+=== Conformance
+
+A conforming Markdown spoke SHALL parse the constructs of <<base-constructs>> and
+<<extension-constructs>> into typed nodes of the Markdown format model.
+
+A conforming Markdown spoke SHALL treat the type name of an extension block as
+an open vocabulary, and SHALL resolve it by registry or declaration rather than
+by a per-type branch.
+
+A conforming Markdown spoke SHALL preserve a construct it cannot parse.
+
+== Normative references
+
+* CD 1: Ceradoc generic document model
+* CD 2: The superset principle
+* CommonMark Specification, Version 0.30
+* GitHub Flavored Markdown Specification
+* kramdown markup reference
+* MN 110: Metanorma Markdown syntax
+
+== Terms and definitions
+
+=== Markdown spoke
+the Ceradoc spoke whose carrier syntax is the Markdown language
+
+=== attribute list
+an inline attribute list associating classes, an identifier and named values
+with a block or an inline element
+
+=== extension block
+a block opened by a run of three colons and a type name, closed by a run of
+three colons, carrying an optional attribute list
+
+=== frontmatter
+a metadata block at the beginning of a document, delimited by triple hyphens and
+written in YAML
+
+=== directive
+a `include::` or `embed::` form naming a target and an option list
+
+[[base-constructs]]
+== Base constructs
+
+The spoke reads CommonMark.
+
+=== Headings
+
+An ATX heading is one to six `#` characters followed by a space and text. A
+setext heading is a paragraph followed by a run of `-` or `=` characters.
+
+[source,markdown]
+----
+# Level 1
+
+## Level 2
+
+Setext level 1
+=============
+
+Setext level 2
+-------------
+----
+
+=== Thematic break, code, quote
+
+A thematic break is three or more `-`, `_` or `*` characters on a line. An
+indented code block is a block indented by four spaces or a tab. A fenced code
+block is opened by three or more backticks or tildes, optionally followed by an
+info string, and closed by a run of the same character.
+
+[source,markdown]
+----
+
+    indented code
+
+```ruby
+puts "fenced"
+```
+
+~~~text
+tilde fence
+~~~
+----
+
+A block quote is a paragraph or block preceded by `>`.
+
+=== Lists
+
+An unordered list is marked `-`, `*` or `+`. An ordered list is marked by a
+numeral followed by `.` or `)`. Nesting is by indentation, and a thematic break
+inside a list does not terminate the list.
+
+[source,markdown]
+----
+- first
+- second
+    - nested
+
+1. first
+2. second
+----
+
+=== Tables
+
+A table is a header row, a separator row and body rows, with cells separated by
+`|`. A separator cell is a run of `-` with an optional leading and trailing `:`
+denoting alignment.
+
+[source,markdown]
+----
+| Left | Centre | Right |
+|:-----|:------:|------:|
+| a    | b      | c     |
+----
+
+=== Inline constructs
+
+Inline parsing follows the CommonMark delimiter-run rules, including the
+left-flanking, right-flanking and both-flanking distinctions and the punctuation
+exceptions. A shortcut that ignores flanking produces wrong emphasis on
+perfectly ordinary documents, so the spoke implements the rule rather than an
+approximation of it.
+
+[cols="1,2",options="header"]
+|===
+| Construct | Forms
+
+| emphasis, strong
+| `*em*`, `_em_`, `**strong**`, `__strong__`
+
+| strikethrough
+| `~~text~~`
+
+| code span
+| `` `code` ``
+
+| link, image
+| `[text](target)`, `![alt](target)`
+
+| hard line break
+| two trailing spaces, or a backslash at end of line
+
+| escape
+| backslash before an ASCII punctuation character
+
+| entity
+| `&name;`, `&#123;`, `&#x1F;`
+|===
+
+[[extension-constructs]]
+== Extension constructs
+
+=== Attribute lists
+
+Three attribute list forms are read, and they differ only in whether a colon
+introduces the list and whether a name precedes the content.
+
+[cols="2,1,3",options="header"]
+|===
+| Form | Convention | Meaning
+
+| `{:.class #id key=value}`
+| kramdown IAL
+| classes, identifier and named values applied to the preceding or following
+  block
+
+| `{:name: .class key=value}`
+| kramdown ALD
+| a named block of attributes, referenced elsewhere by name
+
+| `{.role #id key=value}`
+| Metanorma
+| the same content without the introducing colon
+|===
+
+The attribute list is the block attribute declaration mechanism of CD 2 at
+Markdown grain. The `.role` class is the declared type name; the `#id` is the
+anchor; the `key=value` pairs are named values.
+
+=== Extension blocks
+
+An extension block is opened by a run of three colons, a type name, and an
+optional attribute list, and is closed by a run of three colons on its own line.
+
+[source,markdown]
+----
+::: requirement{#req-1 identifier=/req/pdf/header}
+The processor SHALL implement all CommonMark features.
+:::
+----
+
+The type name is the role. The block form is identical for every type name,
+which is what makes the construct a declaration mechanism rather than a
+dialect: `requirement`, `recommendation`, `permission`, `conformance_test` and a
+type the implementation has never seen are all the same block with a different
+first word.
+
+NOTE: This is the typed block marker mechanism of CD 2, and it is the same
+construct MN 110 specifies for Metanorma Markdown. A document that declares
+`[requirement,type=conformance_test]` in AsciiDoc and one that declares
+`::: conformance_test` in Markdown are lift-equivalent in the sense of CD 1,
+whatever their syntactic difference.
+
+=== kramdown extensions
+
+The kramdown extension forms are read: a self-closing form, and a paired form
+with a body.
+
+[source,markdown]
+----
+{::options parse_block_html="true" /}
+
+{::comment}
+This is not rendered.
+{:/comment}
+----
+
+The extension name identifies the extension; the options are `key=value` pairs
+or `.class` and `#id` forms.
+
+=== Block mathematics
+
+A display mathematics block is delimited by `$$` on its own lines.
+
+[source,markdown]
+----
+$$
+\frac{1}{2}
+$$
+----
+
+=== Footnotes, abbreviations, end of block
+
+Footnote definitions, abbreviation definitions and the end-of-block marker are
+read.
+
+[source,markdown]
+----
+Here is a reference.[^note]
+
+[^note]: The note text.
+
+*[HTML]: HyperText Markup Language
+
+^
+----
+
+The end-of-block marker is a line containing only `^`.
+
+== Frontmatter
+
+A document may begin with a YAML metadata block delimited by triple hyphens.
+
+[source,yaml]
+----
+---
+title: Ceradoc generic document model
+docnumber: "1"
+edition: 1
+revdate: 2026-12-25
+---
+----
+
+The frontmatter is read as a structured block of the document model rather than
+as a text preamble, so that its values are available to later stages by name.
+A document without frontmatter is conforming.
+
+== Includes and embeds
+
+An include directive names a target and an optional option list. An embed is the
+document-grain sibling of an include.
+
+[source,markdown]
+----
+\include::section-01.md[leveloffset=1]
+
+\embed::appendix-a.md[]
+----
+
+Parsing a directive does not follow it. The directive is recorded as a link node
+in the document graph, and resolution is a separate explicit operation, as CD 1
+requires. A per-file round-trip preserves the directive text, so that a document
+that has not been resolved round-trips without loss.
+
+== Semantic declaration in this spoke
+
+The Markdown spoke declares semantic types by two of the three mechanisms of
+CD 2.
+
+[cols="2,3",options="header"]
+|===
+| Mechanism | Where it appears
+
+| Block attribute or role
+| the `.role` class of an attribute list
+
+| Typed block marker
+| the type name of an extension block
+|===
+
+The typed block marker is the significant one, because its type vocabulary is
+open by construction: nothing in the block form enumerates the permitted names,
+so a new semantic type is a new name and not a new block.
+
+The third mechanism, the declared mapping, is a serialization concern and is
+specified by CD 1 and CD 2 rather than by this document.
+
+== Known gaps
+
+The following are not read by the Ceradoc Markdown spoke, and are stated here so
+that no reader discovers them from a silent failure.
+
+* Inline footnotes — the note text written at the reference site — are not read;
+  a footnote is a reference plus a separate definition.
+* LaTeX mathematics other than the `$$` display form is not read as mathematics.
+* An indented code block is not distinguished from a lazy continuation of a list
+  item in every case, because the two forms are ambiguous in the base language.
+* HTML blocks are read as passthrough content and are not parsed into typed
+  nodes.
+* A type name the spoke does not know is preserved with its name, per CD 2, and
+  is not interpreted.

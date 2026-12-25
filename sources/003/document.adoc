@@ -1,0 +1,529 @@
+= CD 3: AsciiDoc superset
+:docnumber: 3
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: AsciiDoc superset
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series. It specifies the
+AsciiDoc carrier syntax: which constructs of the AsciiDoc language the Ceradoc
+AsciiDoc spoke reads, which constructs it reads beyond the language, and how
+each construct declares its semantic type.
+
+== Introduction
+
+The AsciiDoc spoke is the most complete of Ceradoc's spokes and the reference
+implementation of the superset principle specified in CD 2. Its grammar is
+declared as data in a single PEG source, compiled to an artifact that the parser
+loads, and that source is the single source of truth for what the spoke accepts.
+Where this document and the grammar disagree, the grammar is authoritative and
+this document is defective.
+
+The spoke reads substantially all of the AsciiDoc language, and it reads a small
+number of constructs that the language does not define. It is a /superset/ in
+the sense of CD 2: the base language is accepted whole, and the extensions are
+declaration mechanisms rather than new syntax.
+
+=== Purpose and scope
+
+This document specifies:
+
+* the AsciiDoc constructs the spoke reads, by construct family;
+* the constructs the spoke reads beyond the AsciiDoc language;
+* how each construct declares its semantic type, where it has one;
+* the native-language input profile for CJK conventions;
+* the known gaps, stated as gaps.
+
+=== Conformance
+
+A conforming AsciiDoc spoke SHALL parse the constructs of <<constructs>> and
+SHALL parse them into typed nodes of the AsciiDoc format model.
+
+A conforming AsciiDoc spoke SHALL resolve an admonition style by consulting the
+admonition style registry, and SHALL accept a style added to that registry
+without a code change.
+
+A conforming AsciiDoc spoke SHALL retain a construct it cannot parse as a
+preserved construct.
+
+== Normative references
+
+* CD 1: Ceradoc generic document model
+* CD 2: The superset principle
+* AsciiDoc Language Documentation
+
+== Terms and definitions
+
+=== AsciiDoc spoke
+the Ceradoc spoke whose carrier syntax is the AsciiDoc language
+
+=== block header
+the optional block title, element identifier and attribute list that precede a
+block, in that order
+
+=== admonition style
+a positional attribute name that declares a block to be an admonition of a named
+type
+
+=== element identifier
+the `[[id]]` or `[#id]` form that anchors an element
+
+=== bibliography section
+a section declared `[bibliography]`, whose entries are anchored list items
+
+=== input profile
+a set of character mappings applied to input before parsing, selected by name
+
+[[constructs]]
+== Constructs
+
+=== Document header
+
+The document header is a level-0 title, an optional author line and an optional
+revision line.
+
+[source,asciidoc]
+----
+= Ceradoc generic document model
+:docnumber: 1
+Jane Doe, Acme Inc. <jane@example.org>
+1.0, 2026-12-25: first edition
+----
+
+The author line is a first name, a comma, a last name, and an optional email
+address in angle brackets. The revision line is a number, a comma, an ISO 8601
+date, a colon and a remark. Both are optional and independently so.
+
+=== Document attributes
+
+A document attribute is a colon-delimited key and value on its own line, before
+the first section.
+
+[source,asciidoc]
+----
+:docnumber: 3
+:revdate: 2026-12-25
+:local-cache-only:
+----
+
+An attribute with no value is permitted. An attribute reference in running
+text — `{docnumber}` — is read as a reference node, not resolved to its value at
+parse time, because the value may be supplied by a later resolution step.
+
+=== Sections
+
+A section is a title underlined by a run of `=` characters. The level-0 title
+belongs to the document header; sections proper begin at two `=` characters and
+the spoke reads levels two through eight.
+
+[source,asciidoc]
+----
+== Introduction
+
+=== Purpose and scope
+
+==== Detail
+----
+
+A section may carry an element identifier and an attribute list. The two may
+appear in either order.
+
+=== Block header
+
+Every block may be preceded by a block header: an optional title beginning with
+a full stop, an optional element identifier, and zero or more attribute lists.
+The order is fixed, and each part is independently optional.
+
+[source,asciidoc]
+----
+.Caption text
+[[block-id]]
+[note,role=margin]
+Block content.
+----
+
+The block header is where the block attribute declaration mechanism of CD 2
+lives. The attribute list is the declaration; the construct it declares may be
+an otherwise ordinary block.
+
+=== Delimited blocks
+
+A delimited block is opened by a line consisting of a delimiter run and closed
+by a line consisting of the same run. The delimiter determines the block's
+type.
+
+[cols="1,2,2",options="header"]
+|===
+| Delimiter | Construct | Content treated as
+
+| `----`
+| source, listing
+| verbatim
+
+| `....`
+| literal
+| verbatim
+
+| `====`
+| example
+| parsed
+
+| `____`
+| quote
+| parsed
+
+| `****`
+| sidebar
+| parsed
+
+| `--`
+| open block
+| parsed
+
+| `++++`
+| passthrough
+| verbatim
+|===
+
+A fenced block written with three or more backticks, optionally followed by a
+language, is read as a code block and is closed by a run of the same length.
+This is the one delimited form whose closing run is not fixed by the construct:
+the opening run sets the state, and the closer must match it exactly, so that a
+body containing a shorter run of backticks does not close the block.
+
+[source,asciidoc]
+----
+```
+inner
+```
+----
+
+An open block whose block header carries a `source`, `listing` or `literal`
+attribute is cast to verbatim: its body is not parsed. This is the one place
+where an attribute list changes not the meaning of a block but the reading of
+its content, and it is required for compatibility with documents that use the
+open block form for code.
+
+=== Admonitions
+
+An admonition is declared either by a style line or by a block attribute.
+
+The style line form is a type name in capitals followed by a colon:
+
+[source,asciidoc]
+----
+NOTE: This is a single-paragraph admonition.
+----
+
+The block attribute form applies a style to a delimited block:
+
+[source,asciidoc]
+----
+[WARNING]
+====
+This is a multi-paragraph admonition.
+====
+----
+
+The built-in styles are `NOTE`, `TIP`, `WARNING`, `CAUTION`, `IMPORTANT`,
+`EDITOR`, `TODO` and the generic `ADMONITION`. Matching is case-insensitive and
+the canonical form is upper-case.
+
+The built-in list is not the extent of the construct. A style is resolved by
+consulting the admonition style registry, and a party that needs a style the
+spoke does not ship — `SAFETY`, for instance — registers it. The registry is
+consulted by every transformer that has to decide between an admonition and the
+block's native type, which is why registration is sufficient and no transformer
+edits follow from it. This is the block attribute declaration mechanism of CD 2
+in its smallest form.
+
+=== Lists
+
+An unordered list item is marked with one `*` or one `-`. An ordered list item
+is marked with a full stop or by one of the alternative ordered markers: a
+numeral followed by `.` or `)`, a letter, or a roman numeral. Nesting is by
+marker repetition for unordered lists and by indentation for ordered lists, and
+the spoke reads five levels.
+
+[source,asciidoc]
+----
+* unordered level 1
+** unordered level 2
+
+. ordered level 1
+.. ordered level 2
+
+1) numeral with parenthesis
+a) lower-case letter
+----
+
+A list item may carry attached blocks: a paragraph, a nested list, an admonition
+or a delimited block attached by a continuation line containing a single `+`. A
+bare marker line is an empty list item, and is not read as a continuation of the
+preceding item.
+
+A definition list is a term followed by a definition, separated by a run of two
+to five colons or by `;;`.
+
+[source,asciidoc]
+----
+term:: definition on the same line
+
+second term::
+Definition on the following line.
+----
+
+=== Tables
+
+A table is opened by a delimiter line, closed by a delimiter line repeating the
+same characters exactly, and takes its delimiter character from `|`, `!`, `,`,
+`:` or `;`. The opening line is one delimiter character followed by a run of two
+or more `=` characters — `|===` in the common case — and the closing line
+repeats that delimiter character and the same run of `=` characters.
+
+[source,asciidoc]
+----
+[cols="<,^,>"]
+|===
+| left | centre | right
+|===
+
+[,cols="1,1"]
+,===
+| a | b
+,===
+----
+
+A cell may begin with a format specification: a run of characters denoting
+alignment, spanning, and cell style. Cell content is parsed as block content, so
+a cell may hold a list or a nested block. A delimiter character preceded by a
+backslash is literal.
+
+=== Inline markup
+
+Inline markup follows the AsciiDoc constrained and unconstrained forms.
+
+[cols="1,2",options="header"]
+|===
+| Construct | Forms
+
+| bold
+| `*constrained*`, `**unconstrained**`
+
+| italic
+| `_constrained_`, `__unconstrained__`
+
+| monospace
+| `` `constrained` ``, ``` ``unconstrained`` ```
+
+| highlight
+| `#constrained#`, `##unconstrained##`
+
+| superscript, subscript
+| `^text^`, `~text~`
+
+| underline, small
+| `[.underline]#text#`, `[.small]#text#`
+
+| span
+| `[#id.role]#text#`, `[#id.role]##text##`
+
+| passthrough
+| `+++text+++`, `pass:[text]`
+|===
+
+The constrained form is bounded by word boundaries and the unconstrained form is
+not, which is what allows markup adjacent to punctuation. A backslash before a
+markup character yields the literal character, and the escape applies to
+punctuation generally, including the double angle bracket, so that `\<<` is text
+and not a cross-reference.
+
+=== Links, images and references
+
+[source,asciidoc]
+----
+https://example.org[caption]
+link:https://example.org[caption]
+
+image::diagram.png[Caption,600,400]
+image:icon.png[]
+
+<<section-id,caption>>
+<<citation-key>>
+
+footnote:[Note text.]
+footnote:note-id[Text with a later reference.]
+
+term:[paddy]
+alt:[paddy rice]
+deprecated:[cargo rice]
+domain:[rice]
+
+stem:[t_90]
+latexmath:[\frac{1}{2}]
+----
+
+A link is recognized by scheme or by the `link:` prefix. A block image uses a
+double colon and takes a target and an attribute list; an inline image uses a
+single colon. A cross-reference is a target plus an optional caption, separated
+by a comma, and a reference with no caption is distinct from one with an empty
+caption. A footnote takes an optional identifier, which is what makes a later
+reference to it possible.
+
+=== Bibliography
+
+A bibliography is a section declared `[bibliography]`, followed by a section
+title and then one anchored entry per list item.
+
+[source,asciidoc]
+----
+[bibliography]
+== Normative references
+
+* [[[iso712,ISO 712]]] _Cereals and pulses_
+* [[[iso7301,ISO 7301:2011]]] _Rice -- Specification_
+----
+
+Each entry is an anchor containing the citation key and, optionally, a document
+identifier, followed by the reference text. The spoke assembles a bibliography
+model with an identifier, a title and the entries from these captures.
+
+NOTE: This construct is read beyond the AsciiDoc language. AsciiDoc defines
+anchored list items but attaches no bibliography semantics to them; the
+declaration is the `[bibliography]` attribute list on the section, which is the
+block attribute mechanism of CD 2 applied at section grain.
+
+=== Includes and embeds
+
+An include is a directive naming a target and an optional attribute list of
+options.
+
+[source,asciidoc]
+----
+\include::chapter-01.adoc[leveloffset=1]
+----
+
+An embed is the document-grain sibling of an include: it adopts a whole document
+at the directive position rather than splicing a fragment into the current one.
+
+[source,asciidoc]
+----
+\embed::appendix-a.adoc[]
+----
+
+NOTE: The `embed::` directive is read beyond the AsciiDoc language.
+
+Parsing a directive does not follow it. The directive is recorded as an `Include`
+node — a link node in the document graph — and resolution is a separate,
+explicit operation, as CD 1 requires. A directive may carry tag selection, so
+that a region of the target delimited by tag lines is included rather than the
+whole file.
+
+=== Comments, tags and breaks
+
+[source,asciidoc]
+----
+// A single-line comment.
+
+////
+A block comment.
+////
+
+// tag::region-name[]
+content
+// end::region-name[]
+
+<<<
+----
+
+A tag line is a comment line of a specific shape and is not read as an ordinary
+comment. A line containing only `<<<` is a page break.
+
+== Native-language markup for CJK input
+
+A document may be written using the punctuation conventions of the author's
+language rather than the ASCII markup characters. Ceradoc accepts such input
+through an /input profile/: a set of character mappings applied before parsing,
+so that the grammar is unchanged and the profile is data.
+
+The CJK profile is selected by passing the profile name as an input option, and
+it maps:
+
+[cols="2,2",options="header"]
+|===
+| Category | Examples
+
+| delimiters
+| `＝` to `=`; `－` to `-`; `＿` to `_`; `＊` to `*`; `．` to `.`; `＋` to `+`;
+  `／` to `/`; `～` to `~`; `｀` to the ASCII grave accent; `｜` to the ASCII
+  vertical bar
+
+| bracket aliases
+| `［` to `[`, `］` to `]`, `｛` to `{`, `｝` to `}`, `〚` to `[`, `〛` to `]`
+
+| quotation
+| `“` and `”` to the ASCII double quote, `‘` and `’` to the ASCII single quote
+
+| list markers
+| `＊`, `・`, `·`, `•` to `*`; `－`, `ー`, `—` to `-`; `。` to `.`
+
+| fence and caption
+| `｀` to the ASCII grave accent, `～` to `~`; `。` and `．` as caption markers
+
+| space and digits
+| the ideographic space `　` → a space; fullwidth digits to ASCII digits
+|===
+
+The profile applies to AsciiDoc, Markdown and CHAM input. Output is always in
+the canonical markup: a document written with fullwidth punctuation round-trips
+into ASCII markup, by design, because the profile is an input convention and
+not an output format.
+
+== Semantic declaration in this spoke
+
+The AsciiDoc spoke declares semantic types by the block attribute mechanism of
+CD 2, in three places.
+
+[cols="2,3",options="header"]
+|===
+| Where | How the type is declared
+
+| admonitions
+| a style line, or a positional attribute name resolved through the admonition
+  style registry
+
+| bibliography
+| the `[bibliography]` attribute list on a section
+
+| term encoding
+| the `term:`, `alt:`, `deprecated:` and `domain:` inline forms
+|===
+
+Only the admonition style registry is open to a third party without a code
+change. The bibliography declaration and the term forms name a fixed vocabulary,
+and a party that needs a further section-level or inline-level semantic type in
+this spoke cannot declare it today; that is a limitation of this spoke rather
+than of the principle, and CD 7 specifies a carrier syntax in which the type
+value is open by construction.
+
+== Known gaps
+
+The following are not read by the Ceradoc AsciiDoc spoke, and are stated here so
+that no reader discovers them from a silent failure.
+
+* Counter variables and other stateful attribute expressions are not resolved.
+* A custom block macro requires a handler registered for it; an unregistered
+  macro is preserved rather than interpreted.
+* Backend-specific output directives — the PDF and DocBook backends of the
+  reference implementation — are not read as directives.
+* Deeply nested include directives are recorded as link nodes; resolution of a
+  deeply nested graph is not guaranteed to succeed.
+* An attribute list naming a type the spoke does not know is preserved with its
+  name, per CD 2, and is not interpreted.

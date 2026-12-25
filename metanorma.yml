@@ -1,0 +1,15 @@
+---
+metanorma:
+  source:
+    files:
+      - sources/001/document.adoc
+      - sources/002/document.adoc
+      - sources/003/document.adoc
+      - sources/004/document.adoc
+      - sources/005/document.adoc
+      - sources/006/document.adoc
+      - sources/007/document.adoc
+
+  collection:
+    organization: "Ceradoc"
+    name: "Ceradoc specifications"

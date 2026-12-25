@@ -1,0 +1,495 @@
+= CD 1: Ceradoc generic document model
+:docnumber: 1
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: Ceradoc generic document model
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series that defines the
+document model, the syntax superset principle, and the individual carrier
+syntaxes that Ceradoc reads and writes.
+
+== Introduction
+
+Ceradoc is a document transformation library organized as a hub-and-spoke
+system. A single canonical document model, `Ceradoc::CoreModel`, is the hub.
+Every markup format — AsciiDoc, Markdown, LaTeX, HTML, DOCX, ODT and the rest —
+is a spoke.
+
+The hub exists to make the spokes independent of one another. A spoke knows how
+to read its own syntax into the hub and how to write the hub back out as its own
+syntax. It knows nothing about any other spoke. The cost of that independence is
+paid once per format rather than once per format pair.
+
+=== Purpose and scope
+
+This document:
+
+* defines the hub-and-spoke architecture and the obligations it places on a
+  spoke;
+* defines `Ceradoc::CoreModel` as the canonical hub and identifies the node
+  categories it provides;
+* states the typed-home rule, which is the structural property the whole system
+  depends on;
+* defines the terms /round-trip/ and /conversion/, which are routinely confused
+  and which this series uses with distinct meanings;
+* states the conformance criteria for a model layer and for a spoke.
+
+This document does not specify any individual carrier syntax. Carrier syntaxes
+are specified in CD 3 to CD 7 of this series. The rule governing how a carrier
+syntax declares an extended semantic is specified in CD 2.
+
+=== Conformance
+
+A conforming Ceradoc model layer SHALL:
+
+* represent every semantic construct it accepts as an instance of a typed model
+  class;
+* provide exactly one typed home for each semantic construct;
+* accept a new semantic construct without requiring a change to any dispatch
+  branch in a parser or a serializer;
+* preserve a construct it does not understand, rather than discard it.
+
+A conforming Ceradoc spoke SHALL:
+
+* implement exactly two transformers: one from its own format model to
+  `CoreModel`, and one from `CoreModel` to its own format model;
+* implement its own parser and its own serializer against its own format model;
+* register itself with the format registry rather than being wired into a
+  central dispatch;
+* serialize to the same format model it parses into, so that a round-trip
+  within the spoke is a closed operation.
+
+== Normative references
+
+* CD 2: The superset principle
+* AsciiDoc Language Documentation
+* CommonMark Specification, Version 0.30
+* ISO/IEC 2382:2015, Information technology -- Vocabulary
+
+== Terms and definitions
+
+=== canonical model
+single document model through which every cross-format transformation is
+expressed
+
+=== hub
+the canonical model together with the registry and context that make it reachable
+
+=== spoke
+one carrier syntax together with its format model, its parser, its serializer,
+and its two transformers
+
+=== format model
+the document model that belongs to one spoke, shaped like that spoke's own
+syntax
+
+=== carrier syntax
+the markup language a document is written in, considered as a vehicle for
+semantics rather than as a fixed dialect
+
+=== semantic node
+a typed object in a document model that stands for one meaning, such as a
+quotation, a table, a term, or a requirement
+
+=== typed home
+the single model class whose responsibility is to hold one kind of semantic node
+
+=== transformer
+a bidirectional conversion layer between two document models; in Ceradoc,
+`ToCoreModel` and `FromCoreModel` of a spoke
+
+=== round-trip
+the operation that parses a document into a model and serializes that same
+model back into the same syntax
+
+=== conversion
+the operation that parses a document into the canonical model and serializes
+the canonical model into a different syntax
+
+== The hub-and-spoke architecture
+
+=== One canonical model
+
+`Ceradoc::CoreModel` is the only model through which a cross-format
+transformation is expressed. A spoke never reads another spoke's format model.
+Every conversion is therefore a composition of exactly two steps: a lift into
+the hub, and a lowering out of it.
+
+[source,text]
+----
+ASCII Doc ─┐                                  ┌─ AsciiDoc
+Markdown  ─┤                                  ├─ Markdown
+LaTeX     ─┼─▶ ToCoreModel ─▶ CoreModel ─▶ FromCoreModel ─┼─ LaTeX
+HTML      ─┤                                  ├─ HTML
+DOCX      ─┘                                  └─ DOCX
+----
+
+The property this buys is independence of the spokes. Adding a format adds two
+transformers. It does not touch any existing transformer, because no existing
+transformer refers to the new format.
+
+=== Two transformers per spoke
+
+Each spoke implements exactly two transformers.
+
+[cols="1,3,3",options="header"]
+|===
+| Transformer | Direction | Obligation
+
+| `ToCoreModel`
+| format model to `CoreModel`
+| SHALL map every node of the format model to a typed `CoreModel` node.
+
+| `FromCoreModel`
+| `CoreModel` to format model
+| SHALL map every `CoreModel` node it is offered either to a typed node of the
+  format model or to a preserved construct of that format model.
+|===
+
+A spoke that needs a third transformer is misdesigned: the third transformer is
+a sign that a concern has been placed in the spoke that belongs in the hub, or
+the reverse.
+
+=== The transformation flow
+
+A transformation runs in five stages. Each stage has one owner.
+
+[cols="1,2,2",options="header"]
+|===
+| Stage | Owner | Result
+
+| 1
+| spoke parser
+| a format model tree
+
+| 2
+| spoke `ToCoreModel`
+| a `CoreModel` tree
+
+| 3
+| hub
+| the canonical tree, on which queries, validation, hooks and streaming operate
+
+| 4
+| spoke `FromCoreModel`
+| a format model tree of the target format
+
+| 5
+| spoke serializer
+| the target text
+|===
+
+The public entry points follow the same division:
+
+[source,ruby]
+----
+Ceradoc.parse(text, format: :asciidoc)   # stage 1 and 2
+Ceradoc.serialize(core, to: :html)       # stage 4 and 5
+Ceradoc.convert(text, from: :asciidoc, to: :html)  # all five
+----
+
+=== Format registration
+
+A spoke registers itself; it is not registered by a central table of code. The
+built-in formats are named in one read-only catalog, and each format module
+declares its registration data in a frozen constant that the registry consumes.
+Operating state — which formats are registered, with what options — lives in a
+`Context`, not in the catalog, so that the catalog stays immutable and shareable
+while each execution context holds its own registrations.
+
+The built-in format names are:
+
+[cols="1,1,1",options="header"]
+|===
+| Format | Parse | Serialize
+
+| `asciidoc`
+| yes
+| yes
+
+| `markdown`
+| yes
+| yes
+
+| `cham`
+| yes
+| yes
+
+| `latex`
+| yes
+| yes
+
+| `html`, `htm`
+| yes
+| yes
+
+| `docx`
+| yes
+| yes
+
+| `odt`
+| yes
+| no
+
+| `oscal`
+| no
+| yes
+
+| `mirror_json`, `mirror_yaml`
+| no
+| yes
+|===
+
+A spoke that only parses, or only serializes, is conforming. `odt` is an
+input-only spoke; `oscal` and the two Mirror formats are output-only spokes.
+Round-trip is not definable for a one-way spoke, and a one-way SHALL NOT be
+described as round-tripping.
+
+== The CoreModel
+
+=== Node categories
+
+`CoreModel` is a set of typed model classes. Every class inherits from a common
+base and declares its attributes with explicit types. The classes fall into five
+categories.
+
+[cols="2,3",options="header"]
+|===
+| Category | Examples of typed homes
+
+| Structural
+| `StructuralElement`, `SectionElement`, `DocumentElement`, `PartintroBlock`,
+  `Toc`, `Frontmatter`
+
+| Block
+| `ParagraphBlock`, `QuoteBlock`, `SourceBlock`, `ListingBlock`,
+  `LiteralBlock`, `ExampleBlock`, `SidebarBlock`, `OpenBlock`, `PassBlock`,
+  `StemBlock`, `VerseBlock`, `ListBlock`, `Table`, `Image`,
+  `HorizontalRuleBlock`, `AnnotationBlock`, `ReviewerBlock`, `CommentBlock`
+
+| Inline
+| `InlineElement`, `TextContent`, `InlineContent`, `BoldElement`,
+  `ItalicElement`, `MonospaceElement`, `UnderlineElement`,
+  `StrikethroughElement`, `SpanElement`, `CrossReferenceElement`,
+  `RawInlineElement`, `AnnotationSpan`, `Callout`, `Term`
+
+| Reference and graph
+| `Include`, `Embed`, `EmbeddedContent`, `ReferenceArg`, `EdgeCarrier`,
+  `InformationGraph`, `IdGenerator`, `AttributeReferenceResolver`
+
+| Document-level
+| `Metadata`, `Bibliography`, `Footnote`, `DefinitionList`,
+  `DefinitionItem`, `ElementAttribute`, `OutputArtifact`,
+  `LanguageSelector`, `AdoptionPolicy`
+|===
+
+The list above is illustrative of the shape of the model, not a closed
+inventory. A conforming implementation makes its inventory available by
+introspection rather than by documentation.
+
+=== Structural elements
+
+Structural elements carry the document's outline: the document, its sections,
+and the parts of its front matter. A structural element owns children, and the
+children preserve source order.
+
+=== Block elements
+
+A block element is a paragraph-scale or larger unit of content. Block elements
+are distinguished from one another by /meaning/, not by /appearance/. A
+`QuoteBlock` and a `ExampleBlock` may render identically in a given output
+format and are still distinct nodes, because the distinction is semantic and a
+downstream consumer is entitled to rely on it.
+
+=== Inline elements
+
+An inline element is a run-scale unit of content. Inline elements nest: a
+`BoldElement` owns children that may themselves be inline elements. The leaf of
+an inline tree is a `TextContent`, which holds text and nothing else.
+
+=== Reference and graph elements
+
+Ceradoc parses a document into a graph, not a tree. `Include` and `Embed` are
+link nodes: parsing records that a directive is present and what it points at,
+and does not follow it. Resolving the directive is a separate, explicit
+operation.
+
+[source,ruby]
+----
+graph = Ceradoc.parse(text, format: :asciidoc)   # Include nodes retained
+graph = Ceradoc.resolve_includes(graph)          # explicit second step
+----
+
+The two-step rule exists so that a caller can inspect, rewrite or reject an
+include before it is followed. A parser that silently follows includes denies
+the caller that decision, and makes the result depend on the filesystem rather
+than on the input.
+
+== The typed-home rule
+
+=== Every semantic node has a typed home
+
+Every semantic construct that a model layer accepts SHALL be held by exactly one
+typed model class, and that class SHALL be the only place the construct is
+represented.
+
+The rule has three parts, and all three are load-bearing.
+
+Existence:: a construct the model accepts has a home. It is not stored in a
+generic property bag waiting for a reader to notice it.
+
+Uniqueness:: the home is one class, not two. Two homes for one construct means
+every reader has to know both, and every writer has to keep them consistent.
+
+Exclusivity:: the construct appears nowhere else. A node that carries its
+meaning in a free-form attribute /and/ in its class has no single source of
+truth.
+
+=== No untyped property bags
+
+A conforming model layer SHALL NOT use an untyped map as an attribute type.
+
+An untyped map defeats every property the model exists to provide. It hides the
+shape of the data from the type system, so a rename or a type change is not
+caught at the model but surfaces later as a runtime fault. It makes the wire
+shape undiscoverable: a reader cannot tell what is on the wire by reading the
+model, and must instead chase imperative key manipulation across the codebase.
+And it is where hand-rolled serialization accumulates, because a map has no
+declared shape for a framework to serialize.
+
+Where a construct genuinely has open content, the conforming representation is
+a typed element that carries a name and a value, held in a typed collection —
+for example an `ElementAttribute` — so that the openness is itself typed.
+
+=== No serialization in models
+
+A model class SHALL NOT contain serialization logic.
+
+Models are pure data structures. Serialization is the responsibility of the
+spoke's serializer, which is a separate object with a separate reason to change.
+A model that knows how to write itself out in one format will be taught a second
+format next, and then the model layer has become a spoke.
+
+The consequence for this series is that a specification of a model never
+specifies an output syntax. A specification of a spoke specifies both.
+
+== Round-trip
+
+=== Definition
+
+A /round-trip/ is the operation of parsing a document into a model and
+serializing that same model back into the same syntax.
+
+A round-trip is defined /within one layer/. For a spoke there are two distinct
+round-trips, and a statement that "a format round-trips" is incomplete unless it
+names which one is meant.
+
+[cols="2,3",options="header"]
+|===
+| Round-trip | Path
+
+| format layer
+| text -> format model -> text
+
+| hub layer
+| format model -> `CoreModel` -> format model
+|===
+
+=== What a round-trip guarantees
+
+A conforming round-trip SHALL preserve semantics. It SHOULD preserve the
+original text.
+
+Semantic preservation is the mandatory part: every meaning the parser
+recognised is still present after the round-trip, and nothing new has appeared.
+Textual identity is the desirable part, and Ceradoc pursues it because a
+round-trip that rewrites the input is unusable as a formatting or migration
+tool, but textual identity is not required for conformance and no conforming
+spoke is required to achieve it for every input.
+
+Where a round-trip does not preserve text, it SHALL preserve the constructs that
+a reader would notice: the attribute lists, the anchors, the directive text, the
+caption. A spoke that drops an unrecognized attribute list on the floor has lost
+information even though the rendered output looks the same.
+
+=== Example
+
+An AsciiDoc document is parsed and serialized without leaving the AsciiDoc
+spoke. No other format is involved.
+
+[source,asciidoc]
+----
+[NOTE]
+====
+The directive is retained verbatim.
+====
+----
+
+The round-trip of this document through the AsciiDoc format model retains the
+`NOTE` type, the block boundaries and the text.
+
+== Conversion
+
+=== Definition
+
+A /conversion/ is the operation of parsing a document into the canonical model
+and serializing the canonical model into a /different/ syntax.
+
+Conversion is necessarily lossy in the general case, because the intersection of
+two syntaxes is smaller than either syntax. Conversion is not a failed
+round-trip, and a conversion that loses a construct is not defective on that
+ground alone.
+
+=== Lift equivalence
+
+Two documents are /lift-equivalent/ when they lift to the same `CoreModel` tree.
+Lift equivalence is the criterion this series uses to decide whether two carrier
+syntaxes say the same thing.
+
+Lift equivalence is the useful criterion precisely because it does not require
+the syntaxes to resemble one another. An AsciiDoc admonition and a Markdown
+extension block that lift to the same annotation node are equivalent documents
+in the sense that matters, whatever they look like.
+
+=== Behaviour under loss
+
+When a target syntax has no way to express a node of the canonical model, a
+conforming spoke SHALL do one of two things, and SHALL do it deliberately:
+
+* lower the node to the closest typed node of the target syntax, recording the
+  original type where the target syntax can carry it; or
+* lower the node to a preserved construct of the target syntax, so that the
+  content survives even though its type does not.
+
+A conforming spoke SHALL NOT silently discard a node. Silent discard is the one
+failure mode this series treats as unconditionally non-conforming, because it is
+invisible: the output looks plausible, and the loss is discovered downstream.
+
+== Conformance
+
+=== Conformance of the model layer
+
+. Every accepted construct SHALL have exactly one typed home.
+. No attribute SHALL be an untyped map.
+. No model class SHALL contain serialization logic.
+. A new semantic type SHALL be addable without editing a dispatch branch.
+. A construct the layer does not understand SHALL be preserved.
+
+=== Conformance of a spoke
+
+. The spoke SHALL implement exactly two transformers, `ToCoreModel` and
+  `FromCoreModel`.
+. The spoke SHALL parse into and serialize out of the same format model.
+. The spoke SHALL register itself with the registry and SHALL NOT be wired into
+  a central dispatch.
+. The spoke SHALL state, for each `CoreModel` node it cannot lower, which of
+  the two loss behaviours it applies.
+. The spoke SHALL NOT claim a round-trip unless it both parses and serializes.

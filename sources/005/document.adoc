@@ -1,0 +1,411 @@
+= CD 5: LaTeX superset
+:docnumber: 5
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: LaTeX superset
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series. It specifies what
+the Ceradoc LaTeX spoke reads, and how each LaTeX construct maps onto a document
+model node.
+
+== Introduction
+
+LaTeX is a macro language, not a markup language. There is no finite set of
+constructs to parse: every document may define new commands, and a conforming
+typesetter expands them. A parser that attempted full expansion would be a
+typesetter.
+
+The Ceradoc LaTeX spoke therefore takes a deliberately narrower position. It
+reads the document-grain and text-grain constructs that carry structure —
+sections, lists, quotations, verbatim and mathematics environments, figures,
+tables, and the inline formatting commands — and it preserves what it does not
+read. It does not expand macros. It does not typeset.
+
+The spoke is a superset in the sense of CD 2 in one respect only, and it is the
+respect that matters: an environment it does not recognize is preserved verbatim
+with its name, so a document that uses a private environment survives a
+transformation even though the spoke cannot interpret that environment.
+
+=== Purpose and scope
+
+This document specifies:
+
+* the tokenization the spoke performs;
+* the block constructs the spoke reads, and the document model node each maps
+  to;
+* the inline constructs the spoke reads, and the node each maps to;
+* the commands the spoke skips, and the consequence of skipping them;
+* the preservation rule for an unrecognized environment;
+* the known gaps, stated as gaps.
+
+=== Conformance
+
+A conforming LaTeX spoke SHALL tokenize a source document into the token kinds
+of <<tokenization>> and SHALL NOT require the source to be expandable.
+
+A conforming LaTeX spoke SHALL map each construct of <<block-constructs>> and
+<<inline-constructs>> to the node this document names for it.
+
+A conforming LaTeX spoke SHALL preserve an unrecognized environment verbatim,
+together with its name.
+
+A conforming LaTeX spoke SHALL NOT emit a target format. The spoke is an input
+spoke: its output is a document model, and any target format is produced
+through the canonical model and the target format's own serializer.
+
+== Normative references
+
+* CD 1: Ceradoc generic document model
+* CD 2: The superset principle
+* Leslie Lamport, LaTeX: A Document Preparation System
+
+== Terms and definitions
+
+=== LaTeX spoke
+the Ceradoc spoke whose carrier syntax is the LaTeX language
+
+=== token
+one of the nine kinds the tokenizer emits; the atomic unit of the first stage
+
+=== environment
+a `\begin{name}` … `\end{name}` pair and its content
+
+=== recognized environment
+an environment whose name appears in <<environments>>
+
+=== raw environment
+an environment the spoke does not recognize, retained with its name and its
+verbatim body
+
+=== skipped command
+a command the spoke consumes without producing a node
+
+[[tokenization]]
+== Tokenization
+
+The spoke tokenizes the source into a flat stream of nine token kinds. The
+tokenizer is declared as data in a PEG source and is the first of two stages;
+the second stage builds the typed document model from the stream.
+
+[cols="2,3",options="header"]
+|===
+| Token kind | Content
+
+| text
+| a run of characters containing no special character
+
+| command
+| a backslash followed by a name, or by a single non-alphabetic character
+
+| comment
+| a percent sign and the rest of the line, including the line ending
+
+| `lbrace`, `rbrace`
+| an opening or closing brace
+
+| `lbracket`, `rbracket`
+| an opening or closing square bracket
+
+| `dollar`
+| a dollar sign
+
+| newline
+| a line ending
+|===
+
+The special characters are backslash, both braces, both square brackets, the
+percent sign, the dollar sign and the line ending. Every other character is
+text.
+
+Tokenization is flat by design. A brace group is not a tree at this stage; the
+second stage reads groups from the stream on demand, which is what allows the
+stage to stay linear and to recover cleanly from an unbalanced brace.
+
+[[block-constructs]]
+== Block constructs
+
+=== Document metadata
+
+Four commands are read as document metadata: `\title`, `\author`, `\date` and
+`\documentclass`. Each takes a brace group.
+
+=== Sections
+
+A section command takes an optional square-bracket group and a brace group. The
+short title in the square-bracket group is read and discarded; the brace group
+is the title.
+
+[cols="1,1",options="header"]
+|===
+| Command | Level
+
+| `\chapter`
+| 0
+
+| `\section`
+| 1
+
+| `\subsection`
+| 2
+
+| `\subsubsection`
+| 3
+
+| `\paragraph`
+| 4
+|===
+
+The starred form of each command is read at the same level as the unstarred form.
+A starred form differs only in typesetting, and the spoke is not a typesetter.
+
+A section maps to a section node of the document model. The spoke maintains a
+stack keyed by level, so that a section becomes the child of the nearest
+preceding section of a lower level and the sibling of a preceding section at the
+same level.
+
+=== Lists
+
+[cols="2,2",options="header"]
+|===
+| Environment | List type
+
+| `itemize`
+| unordered
+
+| `enumerate`
+| ordered
+
+| `description`
+| unordered, with an item label
+|===
+
+An `\item` begins a list item. An `\item` followed by a square-bracket group
+carries a label, which the spoke reads as the item's title.
+
+[[environments]]
+=== Recognized environments
+
+[cols="2,2,2",options="header"]
+|===
+| Environments | Model block type | Document model node
+
+| `itemize`, `enumerate`, `description`
+| list
+| list block of the corresponding type
+
+| `quote`, `quotation`
+| quote
+| quote block
+
+| `verbatim`, `lstlisting`
+| verbatim
+| source block
+
+| `equation`, `equation*`, `align`, `align*`, `displaymath`, `math`
+| math
+| stem block, language LaTeX
+
+| `figure`, `figure*`
+| figure
+| contained blocks, plus a caption paragraph
+
+| `center`, `flushleft`, `flushright`
+| environment
+| contained blocks, unwrapped
+
+| `tabular`, `tabular*`, `longtable`
+| table
+| table with rows and cells
+|===
+
+The `environment` type is worth a note, because it is the one entry whose
+mapping is not one-to-one. A `center` environment asserts alignment, which is a
+presentation property and not a semantic one. The spoke therefore does not
+create a node for it: it unwraps the environment and passes the contained blocks
+through, because a canonical document model that recorded alignment would be a
+layout model rather than a semantic one.
+
+=== Mathematics
+
+Three mathematics forms are read.
+
+* A single `$` pair is inline mathematics, and maps to a stem element.
+* A `$$` pair is display mathematics, and maps to a stem block with the LaTeX
+  language.
+* A `\[` … `\]` pair is display mathematics and maps to the same node.
+
+=== Images and figures
+
+`\includegraphics` takes an optional square-bracket group of options and a brace
+group holding the target. The options are read and discarded; the target becomes
+the image source.
+
+A figure environment's content is parsed as blocks, and a `\caption` command
+inside it is extracted as the figure's caption. A `\label` inside it is
+extracted as the figure's label. The caption is emitted as a paragraph following
+the contained blocks.
+
+=== Tables
+
+A `tabular`, `tabular*` or `longtable` environment is read as a table when its
+rows can be determined, and maps to a table with rows and cells. Where the row
+structure cannot be determined, the environment is read as a generic block
+carrying the table semantic type and the verbatim content, so that the content
+survives even though the structure was not recovered.
+
+=== Preservation of a raw environment
+
+An environment whose name is not in <<environments>> is a raw environment. The
+spoke reconstructs it verbatim, including the `\begin` and `\end` lines, and
+maps it to a passthrough block.
+
+[source,latex]
+----
+\begin{mycustom}
+  content the spoke does not interpret
+\end{mycustom}
+----
+
+The reconstruction is exact: the block's content is the `\begin` line, the
+verbatim body and the `\end` line. This is the preservation rule of CD 2 applied
+at environment grain, and it is what makes the spoke safe to use on a real
+document, because a real document uses environments the spoke has never heard
+of.
+
+[[skipped-commands]]
+== Skipped commands
+
+The following commands are consumed and produce no node.
+
+[cols="2",options="header"]
+|===
+| Group | Commands
+
+| preamble
+| `\usepackage`, `\documentclass`
+
+| macro definition
+| `\newcommand`, `\renewcommand`
+
+| structure without content
+| `\maketitle`, `\tableofcontents`
+
+| layout
+| `\clearpage`, `\newpage`, `\noindent`, `\hfill`, `\vfill`
+
+| cross-referencing machinery
+| `\label`
+
+| bibliography machinery
+| `\bibliographystyle`, `\bibliography`, `\printbibliography`
+|===
+
+The consequence of skipping `\newcommand` and `\renewcommand` is stated plainly
+because it bounds the spoke's reach: a document whose content is produced by a
+private macro produces no content for the invocation of that macro. The macro
+definition is skipped and the macro invocation is read as an unknown command,
+which falls through to the inline stream as text.
+
+The consequence of skipping the bibliography commands is that a LaTeX
+bibliography is not read. A `\bibliography` invocation names an external
+database file, which the spoke does not open, so there is nothing at the
+invocation site to read.
+
+[[inline-constructs]]
+== Inline constructs
+
+[cols="2,2",options="header"]
+|===
+| Construct | Document model node
+
+| `\textbf`
+| bold element
+
+| `\textit`, `\emph`
+| italic element
+
+| `\texttt`
+| monospace element
+
+| `\underline`
+| underline element
+
+| `\sout`
+| strikethrough element
+
+| `\textsc`
+| span element, holding the plain text of the group
+
+| `\ref`, `\eqref`, `\pageref`
+| cross-reference element
+
+| `\cite`
+| inline element of citation type
+
+| `\href`, `\url`
+| link element
+
+| inline mathematics
+| stem element, LaTeX
+
+| `\footnote`
+| footnote
+
+| `\\`
+| line break
+|===
+
+Two of these mappings are lossy and are stated as lossy.
+
+`\textsc` asserts small capitals, which is a presentation property. The spoke
+maps it to a span holding the group's plain text, because the canonical model
+has no small-capitals node and inventing one would put presentation into a
+semantic model.
+
+`\cite` maps to a generic inline element of citation type carrying the target,
+because the spoke does not resolve the citation against a bibliography. The
+target survives; the reference does not.
+
+== Paragraphs
+
+Text between block constructs is accumulated and flushed as a paragraph when a
+block construct intervenes, or at a blank line. A blank line is a single
+`newline` token followed by another `newline` token, with intervening
+whitespace-only text permitted.
+
+A paragraph maps to a paragraph block carrying both its plain text and its inline
+content, so that a consumer that wants the formatted runs has them and a
+consumer that wants the text does not have to flatten them.
+
+== Known gaps
+
+* Macro expansion is not performed, so a document whose content is produced by
+  private macros yields no content for those invocations.
+* The LaTeX bibliography machinery is not read.
+* Alignment environments are unwrapped rather than represented.
+* Float placement specifiers are not read.
+* Counter and length registers are not read.
+* A command the spoke does not recognize falls through to the inline stream as
+  text, which preserves the characters but not the construct.
+
+== Semantic declaration in this spoke
+
+The LaTeX spoke does not implement the block attribute or typed block marker
+mechanisms of CD 2, because the LaTeX language has no attribute list and no
+open block marker. Its relationship to the superset principle is entirely the
+preservation rule: an unrecognized environment is carried verbatim rather than
+dropped.
+
+This is a weaker conformance than the AsciiDoc and Markdown spokes, and this
+document states it rather than implying otherwise. A party that needs to declare
+a new semantic type in a LaTeX document has no declaration mechanism available
+today, and the intended route is to write the document in a carrier syntax whose
+type vocabulary is open.
