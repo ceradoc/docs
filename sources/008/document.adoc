@@ -170,7 +170,7 @@ The engine owns four things, and a binding owns none of them.
 A binding owns the language surface and nothing else. It converts between the
 engine's wire and its own language's data types, it manages the lifetime of a
 loaded engine, and it packages the engine so that the language's ordinary
-installation mechanism suffices.
+installation mechanism can obtain it.
 
 A binding SHALL NOT reimplement a grammar rule, a transform or a serializer. The
 test is the same test CD 2 applies to a parser: if a construct behaves
