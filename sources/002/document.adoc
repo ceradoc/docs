@@ -51,7 +51,8 @@ This document:
   from it.
 
 This document specifies the principle. The individual carrier syntaxes are
-specified in CD 3 to CD 7.
+specified in CD 3 to CD 6; the Selagraph syntax is specified by the
+link:https://www.selagraph.org/docs/[Selagraph specifications].
 
 === Conformance
 
@@ -411,10 +412,11 @@ the type value is resolved through a registry rather than a fixed list, so the
 set of types is open to third parties and not only to the implementation.
 Second, the requirement is stated for every carrier syntax Ceradoc supports,
 including the ones — Selagraph in particular — whose design makes the declared
-type the primary construct rather than an extension. CD 7 specifies a syntax in
-which a section's semantic type is declared by a namespaced type value drawn
-from a module vocabulary, which is the same idea with the attribute list
-removed.
+type the primary construct rather than an extension. The
+link:https://www.selagraph.org/docs/[Selagraph specification] specifies a
+syntax in which a section's semantic type is declared by a namespaced type
+value drawn from a module vocabulary, which is the same idea with the attribute
+list removed.
 
 == Conformance
 

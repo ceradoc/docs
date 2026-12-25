@@ -67,8 +67,8 @@ A conforming Ceradoc binding SHALL verify a grammar artifact's checksum before
 executing it, and SHALL NOT execute an artifact whose checksum does not match.
 
 A conforming Ceradoc runtime SHALL state, for each carrier syntax of CD 3 to
-CD 7, whether that runtime reaches it, and SHALL NOT imply a reach it does not
-have.
+CD 6 and for the Selagraph syntax, whether that runtime reaches it, and SHALL
+NOT imply a reach it does not have.
 
 == Normative references
 
@@ -78,7 +78,7 @@ have.
 * CD 4: Markdown superset
 * CD 5: LaTeX superset
 * CD 6: reStructuredText superset
-* CD 7: Selagraph syntax
+* link:https://www.selagraph.org/docs/[Selagraph 1: Selagraph syntax]
 
 == Terms and definitions
 
@@ -329,7 +329,7 @@ on the Ruby side.
 | no
 | yes
 
-| Selagraph (CD 7)
+| Selagraph
 | no
 | no
 | no
@@ -342,11 +342,12 @@ reaches.
 
 === Formats outside the engine's lane
 
-LaTeX, reStructuredText and Selagraph are specified in CD 5 to CD 7 and are
-implemented and released, but they are not implemented in the engine. Each has a
-structural grammar and a typed model of its own, and each parses in the Ruby
-runtime through a PARG artifact lane rather than through the engine's declarative
-bindings lane.
+LaTeX and reStructuredText are specified in CD 5 and CD 6, and Selagraph is
+specified in the link:https://www.selagraph.org/docs/[Selagraph specifications].
+All three are implemented and released, but they are not implemented in the
+engine. Each has a structural grammar and a typed model of its own, and each
+parses in the Ruby runtime through a PARG artifact lane rather than through the
+engine's declarative bindings lane.
 
 The reason is one gap and not three. The declarative lane requires an artifact
 carrying a `model_bindings` table, and the engine rejects an artifact that lacks
@@ -449,8 +450,9 @@ between runtimes, and they are the things a parity vector is written against.
 
 A higher version number does not imply a superset of reach, of constructs or of
 behaviour. Reach is stated by <<format-reach>>, constructs are stated by CD 3 to
-CD 7, and neither is recoverable from a version number. A caller who needs to
-know whether a runtime reads a given construct consults this series and not the
+CD 6 and by the link:https://www.selagraph.org/docs/[Selagraph specification],
+and neither is recoverable from a version number. A caller who needs to know
+whether a runtime reads a given construct consults this series and not the
 registry.
 
 == Conformance

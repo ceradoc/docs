@@ -533,7 +533,8 @@ document asserts the type, and a conforming spoke honours the assertion.
 
 Declare a module vocabulary:: where a family of related semantic types is
 needed, a vocabulary module declares the type names and their structure once,
-and documents draw type values from it. This is the form CD 7 specifies in full.
+and documents draw type values from it. This is the form the
+link:https://www.selagraph.org/docs/[Selagraph specification] specifies in full.
 
 In all three, the test of CD 2 applies: adding the type SHALL NOT require a
 change to a parser rule, a dispatch branch, a serializer conditional, or a closed

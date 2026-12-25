@@ -583,7 +583,8 @@ This is a weaker conformance than the AsciiDoc and Markdown spokes, and this
 document states it rather than implying otherwise. A party that needs to declare
 a new semantic type in a LaTeX document has no declaration mechanism available
 today, and the intended route is to write the document in a carrier syntax whose
-type vocabulary is open — CD 7 specifies one.
+type vocabulary is open — Selagraph specifies one; see the
+link:https://www.selagraph.org/docs/[Selagraph specification].
 
 == Conformance
 
