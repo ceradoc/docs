@@ -1,0 +1,489 @@
+= CD 8: Runtimes and language bindings
+:docnumber: 8
+:edition: 1
+:revdate: 2026-12-25
+:copyright-year: 2026
+:language: en
+:title: Runtimes and language bindings
+:doctype: standard
+:status: published
+:mn-document-class: ribose
+:mn-output-extensions: xml,html,pdf,rxl
+:local-cache-only:
+
+.Foreword
+This document is part of the Ceradoc specifications series. It specifies the
+runtimes Ceradoc is published as and the language bindings that reach the same
+engine: what is shared, what each runtime is responsible for, and what it means
+for a document to mean the same thing everywhere.
+
+== Introduction
+
+A document transformation library that is ported once per language acquires one
+dialect per language. The ports drift, because each one is a separate
+implementation of the same reading: a rule is fixed in one and not another, a
+construct is added to one and forgotten in the rest, and a document means
+something different depending on which runtime the caller happened to reach for.
+The drift is invisible until two runtimes are asked to agree.
+
+Ceradoc is built the other way round. There is one engine, written in Rust, and
+it is the only place a grammar is executed and the only place a canonical
+transform is applied. Every other runtime is a /binding/: a language surface over
+that engine, which contributes its own language's ergonomics and none of its own
+reading of a document.
+
+The consequence is the property this document exists to state. A grammar is one
+sealed artifact, the canonical model is one schema, and both are shared. A
+document therefore parses to the same canonical model in every runtime, and a
+difference between two runtimes is a defect in a binding rather than a dialect
+of the format.
+
+=== Purpose and scope
+
+This document specifies:
+
+* the architecture: one engine, three bindings, and the division of
+  responsibility between them;
+* the four published packages, their registries and which of them is the engine;
+* the conformance requirement that a document parses to the same canonical model
+  in every runtime, and what that requirement implies for a binding;
+* the format reach of each runtime, stated as reach and not as parity;
+* how each runtime obtains the engine;
+* where a binding lags the core, stated plainly.
+
+This document does not specify an installation procedure. It states what each
+package contains and what the caller of that package is entitled to rely on; the
+mechanics of installation belong to each package's own documentation.
+
+=== Conformance
+
+A conforming Ceradoc runtime SHALL parse a document through the shared sealed
+grammar artifacts and SHALL NOT carry a grammar private to that runtime.
+
+A conforming Ceradoc binding SHALL expose the canonical model as the engine
+produces it, and SHALL NOT reshape, rename or extend it.
+
+A conforming Ceradoc binding SHALL verify a grammar artifact's checksum before
+executing it, and SHALL NOT execute an artifact whose checksum does not match.
+
+A conforming Ceradoc runtime SHALL state, for each carrier syntax of CD 3 to
+CD 7, whether that runtime reaches it, and SHALL NOT imply a reach it does not
+have.
+
+== Normative references
+
+* CD 1: Ceradoc generic document model
+* CD 2: The superset principle
+* CD 3: AsciiDoc superset
+* CD 4: Markdown superset
+* CD 5: LaTeX superset
+* CD 6: reStructuredText superset
+* CD 7: Selagraph syntax
+
+== Terms and definitions
+
+=== engine
+the single implementation that executes a sealed grammar artifact, applies the
+canonical transforms and serializes a canonical model; `ceradoc-rs`
+
+=== binding
+a language surface over the engine, which contributes no reading of a document
+of its own
+
+=== runtime
+an engine or a binding, considered as something a caller invokes
+
+=== sealed artifact
+a compiled grammar, checksum-sealed together with its model-bindings table, that
+the engine executes and refuses to execute if the checksum does not match
+
+=== wire
+the JSON text that crosses the boundary between a binding and the engine
+
+=== model schema
+the shared definition of every model class and attribute, authoritative across
+every runtime
+
+=== parity vector
+a fixed input document together with the output every runtime is required to
+produce for it
+
+=== reach
+the set of carrier syntaxes a runtime can parse or serialize
+
+[[architecture]]
+== Architecture
+
+=== One engine, three bindings
+
+There is one engine and three bindings to it.
+
+[cols="2,2,2",options="header"]
+|===
+| Runtime | Language surface | Reaches the engine through
+
+| `ceradoc-rs`
+| Rust
+| it is the engine
+
+| `ceradoc-ruby`
+| Ruby
+| a native extension
+
+| `ceradoc-py`
+| Python
+| pyo3
+
+| `ceradoc-ts`
+| TypeScript and JavaScript
+| wasm-bindgen, over a WebAssembly payload
+|===
+
+All four consume the same sealed `.parg` grammar artifacts and the same canonical
+document model. There is no per-runtime grammar and no per-runtime model.
+
+=== What the engine owns
+
+The engine owns four things, and a binding owns none of them.
+
+[cols="2,3",options="header"]
+|===
+| Responsibility | Content
+
+| the grammars
+| execution of a sealed artifact: parsing a document against a grammar and
+  inflating the resulting capture tree into a typed model
+
+| the canonical transforms
+| lifting a format model into the canonical model and lowering it back out
+
+| the serializers
+| writing a canonical model out as a carrier syntax
+
+| the model schema
+| the authoritative definition of every model class and attribute, shared with
+  every runtime repository
+|===
+
+=== What a binding owns
+
+A binding owns the language surface and nothing else. It converts between the
+engine's wire and its own language's data types, it manages the lifetime of a
+loaded engine, and it packages the engine so that the language's ordinary
+installation mechanism can obtain it.
+
+A binding SHALL NOT reimplement a grammar rule, a transform or a serializer. The
+test is the same test CD 2 applies to a parser: if a construct behaves
+differently in one runtime, the fix belongs in the engine or in the shared
+grammar, never in the binding.
+
+=== The wire
+
+The wire between a binding and the engine is JSON text. A model-returning call
+delivers JSON text that the caller parses into its own language's objects; a
+model-accepting call takes JSON text back. The binding does not materialize a
+second, differently shaped model on its side.
+
+The consequence for a caller is worth stating: the canonical model is the same
+shape everywhere, so a document parsed in one runtime and serialized in another
+is the same operation as parsing and serializing in one.
+
+=== Two backends in the Ruby runtime
+
+The Ruby runtime reaches the engine by two backends that implement the same
+extension surface.
+
+* the native extension proper, which is the preferred backend when it is built;
+* a C ABI fallback, loaded through Ruby's own dynamic library interface and
+  backed by a C-ABI build of the same engine.
+
+The two backends are one engine with two doorways, not two engines. Where
+neither is available the Ruby runtime reports that the native extension is not
+built rather than silently substituting a different reading.
+
+== The four packages
+
+The four packages are all named `ceradoc`, which is the cause of most of the
+confusion about them and is therefore the first thing to state.
+
+[cols="1,1,1,3",options="header"]
+|===
+| Name | Version | Registry | What it is
+
+| `ceradoc`
+| 3.0.26
+| RubyGems
+| the Ruby binding, with the Ruby-side format spokes of the reference
+  implementation
+
+| `ceradoc`
+| 0.1.3
+| crates.io
+| the engine: the sealed-PARG engine, the typed IR, the canonical transforms and
+  the serializers
+
+| `ceradoc`
+| 0.1.3
+| PyPI
+| the Python binding, over pyo3
+
+| `ceradoc`
+| 0.1.2
+| npm
+| the TypeScript and JavaScript binding, over wasm-bindgen
+|===
+
+The versions in the table are the versions current at the date of this document.
+They are recorded here so that a reader can tell the four packages apart, and
+this document places no requirement on them: <<versioning>> specifies how the
+four relate.
+
+== One document, one canonical model
+
+=== The requirement
+
+A document SHALL parse to the same canonical model in every runtime that reaches
+its carrier syntax.
+
+"Same" is exact: the same model classes, the same attributes, the same order.
+Not equivalent, not similar, not compatible — the same, to the point where the
+wire JSON of one runtime can be substituted for the wire JSON of another without
+a downstream stage being able to tell.
+
+=== What the requirement implies for a binding
+
+The requirement has a consequence that is the whole point of stating it, and the
+consequence is not negotiable.
+
+Because the grammar and the model are shared, a runtime difference cannot be a
+dialect. There is no room in the architecture for a runtime to have its own
+reading of a construct: the grammar that matches the construct is one sealed
+artifact, and the model it inflates into is one schema. So a difference between
+two runtimes is a binding bug, and it SHALL be reported and fixed as one.
+
+This inverts the usual reasoning about a discrepancy. The question to ask of a
+runtime difference is not "which reading is right?" — there is one reading — but
+"which binding failed to transmit it?". A binding that documents a difference
+from the engine as a behaviour of its language has documented a defect as a
+feature.
+
+=== What the requirement does not cover
+
+The requirement is about a document that two runtimes both reach. It does not
+make two runtimes interchangeable, and it does not require them to have the same
+reach. <<format-reach>> states the reach of each, and a format one runtime cannot
+parse at all is a difference of reach rather than a difference of reading.
+
+The distinction matters because the two are reported differently. A reach gap is
+a stated limitation; a reading difference is a conformance failure. Collapsing
+the two hides the failure behind the limitation.
+
+=== How the requirement is tested
+
+The requirement is tested by parity vectors: a fixed corpus of input documents,
+each with the output every runtime is required to produce for it — the raw
+capture tree, the inflated format model, and the converted text. Every runtime
+runs the same corpus. A vector that passes in one runtime and fails in another
+has found a binding defect, and there is no third possibility.
+
+== Format reach
+
+[[format-reach]]
+=== Reach by runtime
+
+The engine's bundled sealed artifacts are the AsciiDoc and the Markdown grammars,
+and the transforms and serializers it carries are those two formats'. The three
+non-Ruby bindings therefore reach AsciiDoc and Markdown. The Ruby runtime reaches
+those two through the engine and additionally carries format spokes implemented
+on the Ruby side.
+
+[cols="2,1,1,1,1",options="header"]
+|===
+| Carrier syntax
+| Rust
+| Python
+| JavaScript
+| Ruby
+
+| AsciiDoc (CD 3)
+| yes
+| yes
+| yes
+| yes
+
+| Markdown (CD 4)
+| yes
+| yes
+| yes
+| yes
+
+| LaTeX (CD 5)
+| no
+| no
+| no
+| yes
+
+| reStructuredText (CD 6)
+| no
+| no
+| no
+| yes
+
+| Selagraph (CD 7)
+| no
+| no
+| no
+| yes
+|===
+
+The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
+the two Mirror serializations, which CD 1 catalogues and which no other runtime
+reaches.
+
+=== Formats outside the engine's lane
+
+LaTeX, reStructuredText and Selagraph are specified in CD 5 to CD 7 and are
+implemented and released, but they are not implemented in the engine. Each has a
+structural grammar and a typed model of its own, and each parses in the Ruby
+runtime through a PARG artifact lane rather than through the engine's declarative
+bindings lane.
+
+The reason is one gap and not three. The declarative lane requires an artifact
+carrying a `model_bindings` table, and the engine rejects an artifact that lacks
+one. Producing that table means re-expressing a format's capture-tree walk as
+binding rules whose `via:` hooks must already exist in the engine's hook table,
+and for these formats they do not. The gap is tracked as ceradoc-rs#30, whose
+stated scope names the hook sets for LaTeX and Selagraph; reStructuredText is in
+the same position by the same mechanism.
+
+The consequence is stated rather than implied: those three formats get none of
+the cross-runtime guarantees the engine's formats have, and a document written in
+one of them is reachable from the Ruby runtime only. Their specifications remain
+normative; their reach is one runtime.
+
+== Obtaining the engine
+
+This clause states what each package contains and how the engine reaches the
+caller. It deliberately does not state an installation procedure, which belongs
+to each package's own documentation.
+
+=== Rust
+
+The engine is the crate. It bundles its sealed grammar artifacts and the shared
+model schema, so there are no runtime assets to install separately and nothing
+to download. A caller loads a bundled artifact, or supplies its own artifact
+text to pin a different sealed grammar.
+
+=== Python
+
+The Python package ships precompiled platform wheels, built against the stable
+ABI so that one wheel serves every supported interpreter in a platform family,
+and it requires no Rust toolchain to install. Wheels are published for macOS, for
+Linux in both the manylinux and musllinux flavours across six architectures,
+and for Windows on two.
+
+The package bundles the sealed AsciiDoc grammar artifact, so a caller constructs
+an engine with no arguments; a caller who needs a different sealed grammar passes
+its artifact text, and the engine verifies the checksum before running.
+
+=== JavaScript and WebAssembly
+
+The JavaScript package ships the compiled WebAssembly payload and requires no
+Rust toolchain to install. The same API is reached from Node and from a browser:
+the wrapper loads the payload relative to the module in a browser and from the
+installed package in Node, and a caller who needs to control that loading
+themselves may supply the payload instead.
+
+The package bundles the sealed AsciiDoc grammar artifact and exposes generated
+TypeScript declarations for the model types, so the canonical model is typed at
+the call site rather than described in prose. A caller who needs a different
+sealed grammar passes its artifact text, and the engine verifies the checksum
+before running.
+
+=== Ruby
+
+The Ruby gem declares a native extension, so an installation from the source gem
+builds the extension. Precompiled platform gems ship the compiled binary instead
+and never run that build; they are published for macOS, for Linux in both the
+GNU and musl flavours, and for Windows.
+
+The gem additionally carries a C-ABI build of the same engine for the fallback
+backend of <<architecture>>, so the Ruby runtime has a route to the engine on a
+platform where the native extension proper is unavailable.
+
+== Where a binding lags the core
+
+Two respects in which the runtimes are not at parity are stated here, because a
+document that implies parity is worse than one that records a gap.
+
+Reach is not uniform.:: The Ruby runtime reaches every format CD 1 catalogues.
+The other three reach two. <<format-reach>> is the whole truth of the matter and
+no reader should infer more from the shared name.
+
+The Ruby binding pins the engine by revision.:: The Ruby gem's native extension
+is built against a pinned source revision of the engine rather than against the
+crate version published to crates.io, and that pinned revision declares a lower
+version than the published crate. The two therefore share an architecture and a
+model schema without necessarily sharing a release number. A caller who needs to
+know which engine revision a Ruby gem was built against reads the gem's own
+manifest, not the crate registry.
+
+Neither gap is a reading difference. Both are stated so that they are not
+mistaken for one.
+
+== Versioning
+
+[[versioning]]
+=== Four packages, four sequences
+
+The four packages are versioned independently, and no version number of one
+implies anything about the version of another. The engine is pre-1.0 and the
+Ruby gem is past 3.0; the two numbers are not comparable and a caller SHALL NOT
+read one as the other's capability.
+
+What ties them together is not a number but two shared artifacts: the sealed
+grammar artifacts and the model schema. Those are the compatibility contract
+between runtimes, and they are the things a parity vector is written against.
+
+=== What a version number does not tell you
+
+A higher version number does not imply a superset of reach, of constructs or of
+behaviour. Reach is stated by <<format-reach>>, constructs are stated by CD 3 to
+CD 7, and neither is recoverable from a version number. A caller who needs to
+know whether a runtime reads a given construct consults this series and not the
+registry.
+
+== Conformance
+
+=== Conformance of an engine
+
+. The engine SHALL execute a sealed grammar artifact and SHALL verify its
+  checksum before executing it.
+. The engine SHALL own the grammars, the canonical transforms, the serializers
+  and the model schema.
+. The engine SHALL expose the canonical transforms and serializers to every
+  binding through one wire shape.
+. The engine SHALL publish the model schema as the single definition shared with
+  every runtime repository.
+
+=== Conformance of a binding
+
+. The binding SHALL contribute no reading of a document: no grammar rule, no
+  transform and no serializer of its own.
+. The binding SHALL expose the canonical model as the engine produces it.
+. The binding SHALL verify a grammar artifact's checksum before executing it.
+. The binding SHALL pass every parity vector the engine passes.
+. The binding SHALL be obtainable through its language's ordinary installation
+  mechanism. Where the package ships precompiled binaries, a caller SHALL NOT be
+  required to build the engine or to hold the toolchain to build it.
+. The binding SHALL report an unavailable engine as unavailable, and SHALL NOT
+  substitute another reading in its place.
+
+=== Conformance of a runtime
+
+. The runtime SHALL state its reach, and SHALL NOT imply a carrier syntax it does
+  not reach.
+. The runtime SHALL parse a document to the canonical model every other reaching
+  runtime produces for it.
+. The runtime SHALL treat a difference from another runtime as a defect of a
+  binding and not as a dialect.

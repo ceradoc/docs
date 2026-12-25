@@ -1,6 +1,6 @@
 = CD 5: LaTeX superset
 :docnumber: 5
-:edition: 1
+:edition: 2
 :revdate: 2026-12-25
 :copyright-year: 2026
 :language: en
@@ -13,8 +13,8 @@
 
 .Foreword
 This document is part of the Ceradoc specifications series. It specifies what
-the Ceradoc LaTeX spoke reads, and how each LaTeX construct maps onto a document
-model node.
+the Ceradoc LaTeX spoke reads and writes, and how each LaTeX construct maps
+onto a document model node.
 
 == Introduction
 
@@ -34,37 +34,51 @@ respect that matters: an environment it does not recognize is preserved verbatim
 with its name, so a document that uses a private environment survives a
 transformation even though the spoke cannot interpret that environment.
 
+The spoke is bidirectional. It parses LaTeX into a typed per-element model of
+its own, lowers a canonical model back into that model, and serializes it. It
+is therefore a round-tripping spoke in the sense of CD 1, not an input-only
+one.
+
 === Purpose and scope
 
 This document specifies:
 
-* the tokenization the spoke performs;
+* the structural grammar the spoke is driven by, and the division of labour
+  between the grammar and the parser;
+* the typed model the spoke parses into and serializes out of;
 * the block constructs the spoke reads, and the document model node each maps
   to;
 * the inline constructs the spoke reads, and the node each maps to;
 * the commands the spoke skips, and the consequence of skipping them;
-* the preservation rule for an unrecognized environment;
+* the preservation rule for an unrecognized environment and for an
+  unrecognized command;
+* the transform rules that bind the LaTeX model to the canonical model;
+* the lane the spoke parses through, stated with the reason it is not the
+  engine's declarative bindings lane;
 * the known gaps, stated as gaps.
 
 === Conformance
 
-A conforming LaTeX spoke SHALL tokenize a source document into the token kinds
-of <<tokenization>> and SHALL NOT require the source to be expandable.
+A conforming LaTeX spoke SHALL parse the constructs of <<block-constructs>> and
+<<inline-constructs>> into typed nodes of the LaTeX format model, and SHALL NOT
+require the source to be expandable.
 
-A conforming LaTeX spoke SHALL map each construct of <<block-constructs>> and
-<<inline-constructs>> to the node this document names for it.
+A conforming LaTeX spoke SHALL map each of those constructs to the canonical
+node this document names for it, and SHALL accept the canonical node back and
+serialize it as LaTeX.
 
 A conforming LaTeX spoke SHALL preserve an unrecognized environment verbatim,
 together with its name.
 
-A conforming LaTeX spoke SHALL NOT emit a target format. The spoke is an input
-spoke: its output is a document model, and any target format is produced
-through the canonical model and the target format's own serializer.
+A conforming LaTeX spoke SHALL raise on a capture or a model node it has no
+class for, and SHALL NOT fall back to a generic node or to a string
+conversion.
 
 == Normative references
 
 * CD 1: Ceradoc generic document model
 * CD 2: The superset principle
+* CD 8: Runtimes and language bindings
 * Leslie Lamport, LaTeX: A Document Preparation System
 
 == Terms and definitions
@@ -72,8 +86,12 @@ through the canonical model and the target format's own serializer.
 === LaTeX spoke
 the Ceradoc spoke whose carrier syntax is the LaTeX language
 
-=== token
-one of the nine kinds the tokenizer emits; the atomic unit of the first stage
+=== capture tree
+the tree a grammar produces from a source document, whose nodes are labelled
+by the rule that matched them
+
+=== LaTeX model
+the typed per-element document model that belongs to the LaTeX spoke
 
 === environment
 a `\begin{name}` … `\end{name}` pair and its content
@@ -85,49 +103,78 @@ an environment whose name appears in <<environments>>
 an environment the spoke does not recognize, retained with its name and its
 verbatim body
 
+=== raw inline
+a command the spoke does not recognize, retained with its exact source span
+
 === skipped command
 a command the spoke consumes without producing a node
 
-[[tokenization]]
-== Tokenization
+== The structural grammar
 
-The spoke tokenizes the source into a flat stream of nine token kinds. The
-tokenizer is declared as data in a PEG source and is the first of two stages;
-the second stage builds the typed document model from the stream.
+=== One grammar, two stages
 
-[cols="2,3",options="header"]
+The spoke is driven by a structural grammar, declared as data in a single PARG
+source and compiled to a sealed artifact. The grammar owns LaTeX document
+structure: the preamble and body split, the sectioning commands, the
+environments, the display mathematics delimiters, and the inline constructs
+that carry an argument.
+
+The work is divided in two, and the division is normative.
+
+[cols="1,3",options="header"]
 |===
-| Token kind | Content
+| Stage | Owner
 
-| text
-| a run of characters containing no special character
+| 1
+| the grammar. It matches the source and emits a capture tree. It decides
+  what the constructs are.
 
-| command
-| a backslash followed by a name, or by a single non-alphabetic character
-
-| comment
-| a percent sign and the rest of the line, including the line ending
-
-| `lbrace`, `rbrace`
-| an opening or closing brace
-
-| `lbracket`, `rbracket`
-| an opening or closing square bracket
-
-| `dollar`
-| a dollar sign
-
-| newline
-| a line ending
+| 2
+| the parser. It walks the capture tree and builds the typed LaTeX model. It
+  decides what each construct means.
 |===
 
-The special characters are backslash, both braces, both square brackets, the
-percent sign, the dollar sign and the line ending. Every other character is
-text.
+There is no token stream and no hand-written scanner. A stage-2 rule that had
+to count braces, find an `\end` line or decide where a paragraph stops would be
+a grammar rule written in the wrong place.
 
-Tokenization is flat by design. A brace group is not a tree at this stage; the
-second stage reads groups from the stream on demand, which is what allows the
-stage to stay linear and to recover cleanly from an unbalanced brace.
+=== Balanced environments
+
+A balanced `\begin{…}` / `\end{…}` pair that has no rule of its own is matched
+through a stack slot in the grammar: the opening rule pushes the environment
+name and the closing rule pops it and requires the same name back. Nested pairs
+therefore close correctly, and the body of an unrecognized environment is
+scanned without emitting captures so that its content collapses to the exact
+source span.
+
+=== The document frame
+
+A source with a `\begin{document}` is read as a sealed document: a preamble, a
+document environment, and an ignored tail, because LaTeX ignores everything
+after `\end{document}` and so does the grammar. A source with no
+`\begin{document}` is read as a bare body, whose leading declarations are still
+metadata. A lookahead decides which form applies before either consumes
+anything, so a preamble never swallows a body that has no document environment.
+
+== The typed model
+
+=== One class per construct
+
+The LaTeX model is a set of typed model classes: one per LaTeX construct, plus
+the abstract roots and containers that let a heterogeneous collection be typed.
+A paragraph is one class, a bold run is another, a table cell a third. There is
+no shared attribute bag and no grab-bag node whose shape is decided by a type
+string.
+
+The consequence is that dispatch is on the model class. An element the model
+has no class for cannot slip through as an untyped node, because there is no
+untyped node for it to be.
+
+=== Serialization is declared, not written
+
+The model classes hold no serialization logic, per CD 1. Each class declares
+how an instance is written in LaTeX, and one generic strategy executes every
+such declaration.
 
 [[block-constructs]]
 == Block constructs
@@ -135,13 +182,24 @@ stage to stay linear and to recover cleanly from an unbalanced brace.
 === Document metadata
 
 Four commands are read as document metadata: `\title`, `\author`, `\date` and
-`\documentclass`. Each takes a brace group.
+`\documentclass`. Each takes a brace group, with an optional square-bracket
+group before it.
+
+The title becomes the canonical document's title. The other three become
+entries of the canonical metadata node, under the keys `latex-author`,
+`latex-date` and `latex-documentclass`, which are the keys the canonical model
+has no typed slot of its own for. The key table is declared once and read by
+both transform directions, so a key cannot be misspelled at one end and silently
+dropped at the other.
 
 === Sections
 
-A section command takes an optional square-bracket group and a brace group. The
-short title in the square-bracket group is read and discarded; the brace group
-is the title.
+A section command takes an optional star, an optional square-bracket group, a
+brace group, and an optional `\label`. The brace group is the title; the
+`\label` becomes the section's identifier. The square-bracket group holds the
+short title, which the spoke reads and does not carry, because the canonical
+model has no short-title slot and a typesetting-only variant is not a semantic
+difference.
 
 [cols="1,1",options="header"]
 |===
@@ -166,10 +224,11 @@ is the title.
 The starred form of each command is read at the same level as the unstarred form.
 A starred form differs only in typesetting, and the spoke is not a typesetter.
 
-A section maps to a section node of the document model. The spoke maintains a
+A section maps to a section node of the canonical model. The spoke maintains a
 stack keyed by level, so that a section becomes the child of the nearest
 preceding section of a lower level and the sibling of a preceding section at the
-same level.
+same level. A chapter level of zero is lifted to level one on the way into the
+canonical model, because the canonical model numbers its sections from one.
 
 === Lists
 
@@ -188,14 +247,15 @@ same level.
 |===
 
 An `\item` begins a list item. An `\item` followed by a square-bracket group
-carries a label, which the spoke reads as the item's title.
+carries a label, which the spoke reads as the item's marker. Blank lines and
+comments between items are layout, not items.
 
 [[environments]]
 === Recognized environments
 
 [cols="2,2,2",options="header"]
 |===
-| Environments | Model block type | Document model node
+| Environments | LaTeX model type | Canonical node
 
 | `itemize`, `enumerate`, `description`
 | list
@@ -210,12 +270,12 @@ carries a label, which the spoke reads as the item's title.
 | source block
 
 | `equation`, `equation*`, `align`, `align*`, `displaymath`, `math`
-| math
+| math block
 | stem block, language LaTeX
 
 | `figure`, `figure*`
 | figure
-| contained blocks, plus a caption paragraph
+| contained blocks, plus the caption and label on the figure's images
 
 | `center`, `flushleft`, `flushright`
 | environment
@@ -223,24 +283,24 @@ carries a label, which the spoke reads as the item's title.
 
 | `tabular`, `tabular*`, `longtable`
 | table
-| table with rows and cells
+| table with rows, cells and column specification
 |===
 
 The `environment` type is worth a note, because it is the one entry whose
 mapping is not one-to-one. A `center` environment asserts alignment, which is a
-presentation property and not a semantic one. The spoke therefore does not
-create a node for it: it unwraps the environment and passes the contained blocks
-through, because a canonical document model that recorded alignment would be a
-layout model rather than a semantic one.
+presentation property and not a semantic one. The spoke therefore creates no
+canonical node for it: it unwraps the environment and passes the contained
+blocks through, because a canonical document model that recorded alignment would
+be a layout model rather than a semantic one.
 
 === Mathematics
 
 Three mathematics forms are read.
 
 * A single `$` pair is inline mathematics, and maps to a stem element.
-* A `$$` pair is display mathematics, and maps to a stem block with the LaTeX
-  language.
-* A `\[` … `\]` pair is display mathematics and maps to the same node.
+* A `\(` … `\)` pair is inline mathematics and maps to the same node.
+* A `$$` pair and a `\[` … `\]` pair are display mathematics, and map to a stem
+  block with the LaTeX language.
 
 === Images and figures
 
@@ -250,16 +310,22 @@ the image source.
 
 A figure environment's content is parsed as blocks, and a `\caption` command
 inside it is extracted as the figure's caption. A `\label` inside it is
-extracted as the figure's label. The caption is emitted as a paragraph following
-the contained blocks.
+extracted as the figure's label. The caption is attached to the contained images
+where there are any, and emitted as a paragraph where the float holds no image,
+so a caption is never dropped for want of a image to attach it to.
+
+A `\caption` outside any float has nothing to caption. Its text is kept as a
+paragraph rather than discarded, because the text is author content even where
+the construct is not meaningful.
 
 === Tables
 
-A `tabular`, `tabular*` or `longtable` environment is read as a table when its
-rows can be determined, and maps to a table with rows and cells. Where the row
-structure cannot be determined, the environment is read as a generic block
-carrying the table semantic type and the verbatim content, so that the content
-survives even though the structure was not recovered.
+A `tabular`, `tabular*` or `longtable` environment is read as a table: its
+optional argument, its column specification group, and its rows and cells. A
+cell stops at its own row terminator and at the environment's `\end` line, and
+inside a braced group a `\\` is a line break again, so a nested group keeps it.
+Row rules — `\hline`, `\toprule`, `\midrule`, `\bottomrule`, `\cline` — are
+layout and produce no node.
 
 === Preservation of a raw environment
 
@@ -280,12 +346,29 @@ at environment grain, and it is what makes the spoke safe to use on a real
 document, because a real document uses environments the spoke has never heard
 of.
 
+=== Preservation of an unrecognized command
+
+A command the spoke has no rule for is not dropped and is not reduced to loose
+text. It is carried as a raw inline holding the command's exact source span,
+together with the braced arguments that follow it, and it maps to a raw inline
+node of the canonical model.
+
+[source,latex]
+----
+\mymacro{argument text}
+----
+
+The reason is the reason of CD 2: an unmodelled command is an author's construct
+whose meaning the spoke does not know, and the only lossless answer is to keep
+the characters that express it. Reducing it to text would keep the characters of
+its /argument/ and lose the fact that a command was invoked.
+
 [[skipped-commands]]
 == Skipped commands
 
 The following commands are consumed and produce no node.
 
-[cols="2",options="header"]
+[cols="2,2",options="header"]
 |===
 | Group | Commands
 
@@ -301,30 +384,31 @@ The following commands are consumed and produce no node.
 | layout
 | `\clearpage`, `\newpage`, `\noindent`, `\hfill`, `\vfill`
 
-| cross-referencing machinery
-| `\label`
-
 | bibliography machinery
 | `\bibliographystyle`, `\bibliography`, `\printbibliography`
 |===
 
+A `\label` is consumed the same way. Inside a section or a figure it is the
+construct's identifier; standing alone it produces no node.
+
 The consequence of skipping `\newcommand` and `\renewcommand` is stated plainly
 because it bounds the spoke's reach: a document whose content is produced by a
-private macro produces no content for the invocation of that macro. The macro
-definition is skipped and the macro invocation is read as an unknown command,
-which falls through to the inline stream as text.
+private macro produces no content for the invocation of that macro beyond the
+raw inline that records it. The macro definition is skipped, and the macro
+invocation is preserved as a raw inline rather than expanded.
 
 The consequence of skipping the bibliography commands is that a LaTeX
-bibliography is not read. A `\bibliography` invocation names an external
+bibliography database is not read. A `\bibliography` invocation names an external
 database file, which the spoke does not open, so there is nothing at the
-invocation site to read.
+invocation site to read. This is a different statement from the citation one:
+`\cite` is read, and is specified at <<citations>>.
 
 [[inline-constructs]]
 == Inline constructs
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | `\textbf`
 | bold element
@@ -344,11 +428,11 @@ invocation site to read.
 | `\textsc`
 | span element, holding the plain text of the group
 
-| `\ref`, `\eqref`, `\pageref`
+| `\ref`, `\eqref`, `\autoref`
 | cross-reference element
 
-| `\cite`
-| inline element of citation type
+| `\cite`, `\citep`, `\citet`
+| citation element, per <<citations>>
 
 | `\href`, `\url`
 | link element
@@ -360,7 +444,19 @@ invocation site to read.
 | footnote
 
 | `\\`
-| line break
+| hard line break
+
+| `\em`, `\enspace`, `\quad`, `\qquad`, `\emsp`
+| a space
+
+| `\LaTeX`, `\TeX`
+| text
+
+| any other command
+| raw inline element
+
+| a balanced brace group that is no command's argument
+| text, with its braces
 |===
 
 Two of these mappings are lossy and are stated as lossy.
@@ -370,42 +466,136 @@ maps it to a span holding the group's plain text, because the canonical model
 has no small-capitals node and inventing one would put presentation into a
 semantic model.
 
-`\cite` maps to a generic inline element of citation type carrying the target,
-because the spoke does not resolve the citation against a bibliography. The
-target survives; the reference does not.
+The spacing commands assert a width. The spoke maps every one of them to a
+single space, because a width is a measurement and the canonical model has no
+measurement node.
+
+A balanced brace group that is not a command argument is not unwrapped: its
+braces are characters in the source and they are characters in the model, so a
+group used for grouping survives a round-trip.
+
+[[citations]]
+=== Citations
+
+A citation command is its own construct and its own canonical node. It is not a
+cross-reference, and the distinction is normative rather than cosmetic: a
+citation names an entry of a bibliography, a cross-reference names a position in
+the document, and a processor that conflates them returns one spelling where the
+author wrote the other.
+
+A citation command takes an optional square-bracket group and a brace group. The
+brace group is a comma-separated list of keys; the square-bracket group is the
+locator. The spoke splits the key list — a BibTeX key cannot contain a comma —
+so the canonical node carries each cited entry as its own key.
+
+[cols="2,3",options="header"]
+|===
+| Source | Canonical citation node
+
+| `\cite{key}`
+| one key, no locator
+
+| `\cite[p.~3]{a,b}`
+| two keys, locator `p.~3`
+|===
+
+The optional group is a locator only where it is present. An absent locator is
+no locator at all rather than an empty one, because an empty string would ride
+the wire and serialize back as `\cite[]{…}`.
+
+On the way out the canonical citation node is written as `\cite`, never as
+`\ref`. A document that cites and references in the same sentence therefore
+round-trips with both spellings intact.
 
 == Paragraphs
 
 Text between block constructs is accumulated and flushed as a paragraph when a
-block construct intervenes, or at a blank line. A blank line is a single
-`newline` token followed by another `newline` token, with intervening
-whitespace-only text permitted.
+block construct intervenes, or at a blank line. A blank line is a line holding
+only spaces. A single line ending inside a paragraph is a space; the first line
+ending of a blank line ends the paragraph instead, so the block level is left to
+consume it.
 
 A paragraph maps to a paragraph block carrying both its plain text and its inline
 content, so that a consumer that wants the formatted runs has them and a
 consumer that wants the text does not have to flatten them.
 
+== Serialization
+
+The serializer sees the LaTeX model and nothing else: a canonical model is
+lowered to the LaTeX model first, at the module boundary, which is the same seam
+the AsciiDoc and Markdown spokes keep.
+
+The serializer always writes a document frame. It emits `\documentclass`, the
+metadata commands that are present, `\begin{document}`, the blocks, and
+`\end{document}`. Where no document class was read it writes `article`, so that
+the output is a compilable document rather than a fragment.
+
+The consequence is stated rather than left to be discovered: a source read as a
+bare body — one with no `\begin{document}` — round-trips /into/ a sealed
+document. The body's constructs are preserved and its frame is not, because
+there was no frame to preserve.
+
+[[the-parse-lane]]
+== The parse lane
+
+The LaTeX spoke does not parse through the engine's declarative bindings lane,
+and this document says why rather than implying parity with the AsciiDoc and
+Markdown spokes.
+
+The declarative lane requires an artifact that carries a `model_bindings` table;
+the engine rejects one that does not, and the materialization layer registry
+declares layers for AsciiDoc, Markdown and the canonical model only. Producing
+such a table for LaTeX means re-expressing the spoke's capture-tree walk as
+binding rules whose `via:` hooks must already exist in the engine's hook table,
+and for LaTeX they do not. The gap is tracked as ceradoc-rs#30.
+
+LaTeX therefore compiles its artifact without a bindings table and parses
+through the Parsanol PARG artifact lane. The consequences are these, and they are
+consequences for this spoke and not for the canonical model: the LaTeX model is
+built by the spoke's own parser rather than inflated by the engine, and LaTeX is
+not reachable from the runtimes that bind only the engine. CD 8 specifies that
+division.
+
 == Known gaps
 
 * Macro expansion is not performed, so a document whose content is produced by
-  private macros yields no content for those invocations.
-* The LaTeX bibliography machinery is not read.
+  private macros yields the invocation as a raw inline and nothing expanded.
+* The LaTeX bibliography database machinery is not read, so a `\bibliography`
+  invocation names a file the spoke does not open.
 * Alignment environments are unwrapped rather than represented.
 * Float placement specifiers are not read.
 * Counter and length registers are not read.
-* A command the spoke does not recognize falls through to the inline stream as
-  text, which preserves the characters but not the construct.
+* The section short title is read and not carried, because the canonical model
+  has no slot for it.
+* The spoke does not parse through the engine's declarative bindings lane, per
+  <<the-parse-lane>>.
 
 == Semantic declaration in this spoke
 
 The LaTeX spoke does not implement the block attribute or typed block marker
 mechanisms of CD 2, because the LaTeX language has no attribute list and no
-open block marker. Its relationship to the superset principle is entirely the
-preservation rule: an unrecognized environment is carried verbatim rather than
-dropped.
+open block marker. Its relationship to the superset principle is the
+preservation rule, applied twice: an unrecognized environment is carried
+verbatim as a passthrough block, and an unrecognized command is carried verbatim
+as a raw inline.
 
 This is a weaker conformance than the AsciiDoc and Markdown spokes, and this
 document states it rather than implying otherwise. A party that needs to declare
 a new semantic type in a LaTeX document has no declaration mechanism available
 today, and the intended route is to write the document in a carrier syntax whose
-type vocabulary is open.
+type vocabulary is open — CD 7 specifies one.
+
+== Conformance
+
+. The spoke SHALL parse into and serialize out of the typed LaTeX model, and
+  SHALL NOT use an untyped node for a construct it accepts.
+. The spoke SHALL own LaTeX document structure in the grammar and SHALL NOT
+  reimplement structure in the parser.
+. The spoke SHALL map each construct of <<block-constructs>> and
+  <<inline-constructs>> to the canonical node this document names.
+. The spoke SHALL preserve a raw environment verbatim with its name.
+. The spoke SHALL preserve an unrecognized command as a raw inline carrying its
+  source span.
+. The spoke SHALL carry a citation as a citation node and SHALL NOT lower it to
+  a cross-reference.
+. The spoke SHALL raise on a capture or model node it has no class for.

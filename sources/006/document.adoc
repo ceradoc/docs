@@ -1,6 +1,6 @@
 = CD 6: reStructuredText superset
 :docnumber: 6
-:edition: 1
+:edition: 2
 :revdate: 2026-12-25
 :copyright-year: 2026
 :language: en
@@ -15,13 +15,6 @@
 This document is part of the Ceradoc specifications series. It specifies the
 reStructuredText carrier syntax and the semantic mapping from each construct to
 the document model.
-
-IMPORTANT: This document is a *target* specification. It defines what the
-reStructuredText spoke SHALL do. The implementation of the spoke is in progress
-and is tracked in ceradoc-ruby#609. No construct in this document should be read
-as available in a released version of Ceradoc; where a construct is specified
-here and not implemented, the implementation is incomplete and this document
-stands.
 
 == Introduction
 
@@ -39,14 +32,21 @@ imposes on reStructuredText. It is something the language already asserts.
 Ceradoc's obligation is to not break it: to resolve a directive or role name by
 registry rather than by a fixed list, and to preserve a name it cannot resolve.
 
+The spoke is implemented and bidirectional. It parses reStructuredText into a
+typed model of its own, lowers a canonical model back into that model, and
+serializes it. It landed as ceradoc-ruby#616.
+
 === Purpose and scope
 
 This document specifies:
 
-* the reStructuredText constructs the spoke SHALL read;
+* the reStructuredText constructs the spoke reads;
 * the document model node each construct maps to;
 * how a directive name and a role name declare a semantic type;
-* how a third party extends the syntax without forking the grammar;
+* how the spoke reads a directive or role it does not know;
+* the downgrades a canonical round-trip applies, stated as downgrades;
+* the constructs this document previously specified that the spoke does not
+  read;
 * the conformance criteria for the spoke.
 
 === Conformance
@@ -61,14 +61,14 @@ change.
 A conforming reStructuredText spoke SHALL preserve a directive or role it cannot
 resolve, together with its name and its content.
 
-A conforming reStructuredText spoke SHALL honour a role declared in the document
-by the `role` directive, because a role declaration is an assertion the document
-makes about its own semantics.
+A conforming reStructuredText spoke SHALL raise on a model node it has no
+canonical mapping for, and SHALL NOT fall back to a generic node.
 
 == Normative references
 
 * CD 1: Ceradoc generic document model
 * CD 2: The superset principle
+* CD 8: Runtimes and language bindings
 * reStructuredText Markup Specification, docutils reference
 
 == Terms and definitions
@@ -97,33 +97,72 @@ a sequence of `:field name: value` items
 === substitution
 a named block of text declared once and referenced by name
 
+=== docinfo block
+the field list at the head of a document, where the language puts its
+bibliographic data
+
+=== downgrade
+the deliberate lowering of a construct to the canonical node the hub has for it,
+applied because the hub has one node where the carrier has two
+
+== The structural grammar
+
+The spoke is driven by a structural grammar, declared as data in a single PARG
+source and compiled to a sealed artifact. It is a structural grammar and not a
+tokenizer: its rules build the block tree — sections, transitions, explicit-markup
+targets, directives, field lists, lists, tables, literal and quoted and line and
+doctest blocks — and the parser hydrates that tree into the typed model.
+
+The grammar has two entry points, and both are normative.
+
+[cols="2,3",options="header"]
+|===
+| Entry point | Operates on
+
+| `document`
+| the whole source, at block grain
+
+| `inline`
+| one paragraph's worth of text, at inline grain
+|===
+
+Indentation-relative constructs — block quotes, definition bodies, directive
+content, literal bodies, list-item content — capture their body as raw lines in
+the grammar. The parser de-indents that text and re-enters the same artifact, so
+nesting is recursive rather than enumerated: the grammar does not contain a rule
+per indent level, and a document nested one level deeper than any fixture is not
+a new case.
+
 == Construct overview
 
-The language's constructs fall into five groups, and the spoke SHALL read all
-five.
+The constructs the spoke reads fall into five groups, and all five are read.
 
 [cols="1,3",options="header"]
 |===
 | Group | Constructs
 
 | titles and sections
-| document title, subtitle, section titles by adornment, transitions
+| document title, section titles by adornment, transitions
 
 | body elements
-| paragraph, bullet list, enumerated list, definition list, field list, option
-  list, line block, block quote, literal block, doctest block
+| paragraph, bullet list, enumerated list, definition list, field list, line
+  block, block quote, literal block, doctest block
 
 | explicit markup
 | footnote, citation, hyperlink target, substitution definition, comment,
   directive
 
 | inline markup
-| emphasis, strong, interpreted text with role, named reference, anonymous
-  reference, footnote reference, citation reference, substitution reference
+| emphasis, strong, literal, interpreted text with role, named reference,
+  anonymous reference, footnote reference, citation reference, substitution
+  reference, inline target
 
 | tables
-| grid table, simple table, CSV table, list table
+| grid table, simple table
 |===
+
+The option list and the `csv-table` and `list-table` directives are not among
+them. <<not-read>> states what happens to them.
 
 [[constructs]]
 == Constructs and semantic mapping
@@ -132,23 +171,20 @@ five.
 
 A title is a line of text with an adornment: a run of a single punctuation
 character, either underneath alone or both above and underneath, at least as
-long as the text. The document title is a title with both an overline and an
-underline; a title with only an underline is a section title.
+long as the text.
 
 Section hierarchy is determined by /order of first use/, not by the punctuation
-character chosen. The first underline-only adornment encountered is level 1, the
-next distinct adornment is level 2, and so on. A conforming spoke SHALL implement
-order-of-first-use and SHALL NOT infer a level from the character.
+character chosen. The first adornment style encountered is level 1, the next
+distinct style is level 2, and so on. A style is the overline and underline
+pair, so a document that uses `=` above and below for one level and `=` below
+alone for another has two styles and not one.
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | document title
-| document title of the metadata node
-
-| subtitle
-| document subtitle of the metadata node
+| document title of the document element
 
 | section title
 | section element, level by order of first use
@@ -157,11 +193,28 @@ order-of-first-use and SHALL NOT infer a level from the character.
 | horizontal rule block
 |===
 
+An adornment line is a title rather than a transition when another adornment
+line follows it, which is the rule docutils applies. A lone run of four or more
+repeated characters is a transition.
+
+=== The document title
+
+The language marks its document title by adornment alone, and docutils promotes a
+title to the document title by position. The spoke performs the same transform:
+where the document's only top-level section is also its first block, that
+section's title is promoted to the document title and its content is lifted to
+the document body. Where there is more than one top-level section, no promotion
+happens and every title stays a section.
+
+The promotion is a reading of the language, not a normalization the spoke
+invents, and it is what makes a document written in the ordinary docutils style
+carry a document title at all.
+
 === Body elements
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | paragraph
 | paragraph block
@@ -175,32 +228,30 @@ order-of-first-use and SHALL NOT infer a level from the character.
 | definition list
 | definition list, with term, classifier and definition
 
-| field list
-| document metadata where the field is bibliographic; an element attribute
-  collection otherwise
+| field list in the docinfo position
+| document metadata
 
-| option list
-| definition list, with the option string as term
+| field list elsewhere
+| definition list, per <<downgrades>>
 
 | line block
-| literal block with line breaks preserved
+| verse block, with the line breaks preserved
 
 | block quote
 | quote block
 
 | literal block (`::`)
-| source block, verbatim
+| literal block; a source block where a language is known
 
 | doctest block
-| source block, verbatim
+| source block, language `pycon`
 |===
 
-A field list is the metadata form of the language, and it is where document
-bibliographic data lives: author, author list, organization, contact, address,
-version, status, date, copyright, revision, and the document's identifier. A
-conforming spoke SHALL read a bibliographic field into the corresponding
-metadata field and SHALL retain a non-bibliographic field as an element
-attribute rather than discarding it.
+A doctest block is an interactive Python console transcript, so the spoke sets
+its language to the Pygments lexer name for one rather than leaving it
+unspecified. A line block is line-structured and not inline-structured: only its
+text is carried, so a consumer never has to walk inline children to recover the
+line breaks.
 
 === Explicit markup
 
@@ -210,19 +261,22 @@ explicit markup block.
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | footnote (`.. [1]_`)
 | footnote
 
 | citation (`.. [CIT2001]_`)
-| bibliography entry
+| bibliography of one entry
 
-| hyperlink target (`.. _name: uri`)
-| reference target
+| external hyperlink target (`.. _name: uri`)
+| preserved verbatim, per <<downgrades>>
+
+| internal hyperlink target (`.. _name:`)
+| the identifier of the block it precedes
 
 | substitution definition (`.. |name| replace::`)
-| preserved as a named substitution; references to it resolve to its text
+| preserved verbatim, per <<downgrades>>
 
 | comment (`.. text`)
 | comment block
@@ -231,6 +285,11 @@ explicit markup block.
 | by directive, per <<directives>>
 |===
 
+An internal target anchors the block that follows it. Where no block follows —
+the target is the last thing in its scope — there is nothing to anchor, and the
+spoke keeps the target's source spelling rather than dropping it.
+
+[[directives]]
 === Directives
 
 A directive is an explicit markup block whose name selects a construct. Its
@@ -253,54 +312,110 @@ and a third party registers a directive rather than editing the parser.
 
 [cols="2,2",options="header"]
 |===
-| Directive | Document model node
+| Directive | Canonical node
 
-| `note`, `warning`, `tip`, `caution`, `attention`, `danger`, `error`, `hint`, `important`
+| `note`, `tip`, `warning`, `caution`, `attention`, `danger`, `error`, `hint`,
+  `important`, `seealso`
 | annotation block of the corresponding type
 
 | `image`
 | image
 
 | `figure`
-| image plus caption
+| image, with the caption from the body or the `caption` option
 
-| `code`, `literalinclude`
+| `code`, `code-block`, `sourcecode`, `highlight`
 | source block, with the language argument as the block's language
 
-| `math`
-| stem block
-
-| `contents`
+| `contents`, `toc`
 | table of contents node
 
-| `table`, `csv-table`, `list-table`
-| table
+| `title`
+| paragraph block carrying the argument
 
-| `sidebar`
-| sidebar block
-
-| `topic`, `rubric`, `container`, `compound`
-| open block, carrying the directive name as its semantic type
-
-| `parsed-literal`
-| literal block with inline markup parsed
-
-| `epigraph`, `highlights`, `pull-quote`
-| quote block, carrying the directive name as its semantic type
-
-| `raw`
-| passthrough block
-
-| `include`
-| include link node, resolved as a separate explicit operation per CD 1
-
-| `role`
-| a role declaration, per <<roles>>
+| any other name
+| open block, carrying the directive name, argument and options as element
+  attributes
 |===
 
-A directive name the spoke does not know SHALL be preserved: the node retains the
-directive name, its arguments, its options and its verbatim body. It SHALL NOT be
-collapsed to a generic block whose type is lost, and it SHALL NOT be discarded.
+The last row is the load-bearing one. A directive the spoke does not know is not
+an error and is not a discard: the node retains the directive name, its
+argument, its options and its verbatim body, and it SHALL NOT be collapsed to a
+generic block whose type is lost.
+
+[[not-read]]
+=== Directives that are not read as their construct
+
+Five directives this series previously specified are read through that last row
+rather than as the construct they name. They are stated here so that no reader
+discovers it from a silent failure.
+
+* An `include` directive is not read as a link node. It is preserved as an open
+  block carrying its argument. The spoke consequently does not represent an
+  unresolved include edge at all, and does not claim the two-step include
+  operation of CD 1.
+* A `csv-table` and a `list-table` are not read as tables. Their delimited and
+  nested-list bodies are preserved verbatim inside the open block.
+* A `raw` directive is preserved as an open block rather than as a passthrough
+  block, so its content survives but its raw-format assertion does not.
+* A `math` directive is preserved as an open block rather than as a stem block,
+  so its argument and body survive but its mathematics assertion does not.
+* A `role` directive is preserved as an open block rather than honoured as a role
+  declaration, so a role the document declares in itself is retained as a named
+  construct and not registered as a new inline type.
+
+The option list, which this series previously specified as a definition list, is
+not read at all: its lines are read as ordinary paragraph text.
+
+[[downgrades]]
+=== Downgrades
+
+The canonical model has one node where reStructuredText has two, and where it
+does, a round-trip through the hub applies a downgrade. A downgrade is not a
+loss of content and is not a defect; it is a stated change of construct, and this
+document states each one.
+
+[cols="3,3",options="header"]
+|===
+| Source construct | Returns as
+
+| a simple table
+| a grid table
+
+| a field list outside the docinfo position
+| a definition list
+
+| an external hyperlink target
+| its verbatim source, as a passthrough block
+
+| a substitution definition
+| its verbatim source, as a passthrough block
+
+| an internal hyperlink target
+| not a block at all; the identifier of the block it anchors
+|===
+
+The table downgrade is the one most likely to surprise, so its reason is given.
+Both table forms lift to the same canonical table node, which records rows,
+cells, spans and header rows and does not record which of the two reStructuredText spellings expressed
+them. On the way back the spoke has one spelling to write
+and writes the grid form, because the grid form is the only one that can express
+every canonical table. The cell content, the header count and the spans are what
+survive; the spelling is what changes.
+
+The field-list downgrade follows from the docinfo rule. A field list is
+bibliographic data only in the docinfo position, at the head of the document;
+everywhere else it is a list of named values, which is what a definition list is.
+
+The passthrough pair is the preservation rule of CD 2 rather than a downgrade. An
+external target and a substitution definition are reference definitions the
+canonical model has no node for, so the spoke keeps their source spelling
+verbatim instead of inventing a node whose shape the hub does not define. They
+therefore round-trip byte-exactly.
+
+A canonical round-trip of the reference fixture is stable: a second pass
+reproduces the first, and the block shape of the document is preserved construct
+for construct.
 
 === Roles
 
@@ -313,7 +428,7 @@ A role is inline markup whose meaning is named.
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | emphasis (`*text*`)
 | italic element
@@ -322,7 +437,7 @@ A role is inline markup whose meaning is named.
 | bold element
 
 | literal (``` ``text`` ```)
-| monospace element, verbatim
+| monospace element
 
 | interpreted text (`` `text` ``)
 | span element, with the default role as its type
@@ -330,52 +445,61 @@ A role is inline markup whose meaning is named.
 | role (`:name:`text``)
 | inline element of the named type
 
-| subscript, superscript
-| subscript element, superscript element
+| `ref`, `doc`, `eq`, `term`, `refnum` roles
+| cross-reference element, target the role's text
 
-| named reference (`` `text `_ ``)
-| link element, target resolved against a target
+| named reference (`` `text <target>`_ ``)
+| link element, target the reference's own target
+
+| phrase reference (`` `text`_ ``)
+| cross-reference element, target the phrase
+
+| anonymous reference (`` `text`__ ``)
+| cross-reference element, target the phrase
 
 | footnote reference (`[1]_`)
-| footnote reference
+| footnote element
 
 | citation reference (`[CIT2001]_`)
-| cross-reference element
+| cross-reference element, with a named citation argument
 
 | substitution reference (`|name|`)
-| resolved to the substitution's text
+| span element, carrying the substitution name
+
+| inline target (``_`name``)
+| span element anchored at the name
 |===
 
+A citation reference is a cross-reference with a named argument rather than a
+link, because that is the shape the canonical model documents for citation edges;
+the typed argument is what tells it apart from a hyperlink on the way back. A
+substitution reference is /not/ resolved to the substitution's text: the
+substitution's own definition is preserved verbatim, so resolving the reference
+would duplicate content that the definition already carries.
+
 A role name the spoke does not know SHALL be preserved as an inline element
-carrying the role name, so that the assertion the document made is not lost.
+carrying the role name, so that the assertion the document made is not lost. The
+role travels as a typed element attribute, which is what lets it survive the hub
+whatever class the node maps onto.
 
 === Tables
 
 A grid table is delimited by `+` at the intersections and `-` and `|` for the
-rules. A simple table is delimited by runs of `=` for the header and `-` for the
-body, with column boundaries by position. A CSV table and a list table are
-directives.
+rules, and opens and closes with a `+---+` border. A simple table is delimited by
+runs of `=` for the header and `-` for the body, with column boundaries by
+position. A simple-table border is required to hold two or more `=` runs, which
+is what keeps a single `====` section underline out of the table rule.
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | grid table
-| table, with rows, cells, spans and per-cell alignment
+| table, with rows, cells, spans and header rows
 
 | simple table
 | table, with column boundaries by position
-
-| `csv-table`
-| table, parsed from the delimited body
-
-| `list-table`
-| table, built from the nested list body
 |===
-
-Grid tables are the only form that can express a cell spanning rows as well as
-columns. A conforming spoke SHALL read a span from a grid table, and SHOULD read
-column alignment from the rule characters.
 
 === Inline markup recognition
 
@@ -388,6 +512,10 @@ because the two rules disagree on ordinary text and the language's rule is the
 one documents are written against.
 
 A backslash escapes the character that follows it.
+
+The inline layer operates on one paragraph's text at a time, with the paragraph's
+line endings folded to spaces first, because reStructuredText has no inline hard
+break.
 
 == Extending the syntax
 
@@ -411,29 +539,43 @@ In all three, the test of CD 2 applies: adding the type SHALL NOT require a
 change to a parser rule, a dispatch branch, a serializer conditional, or a closed
 list of permitted names.
 
+Of the three, the first is realized in full today. The second and third are
+realized as preservation: a `role` directive and an unregistered directive name
+are retained with their names and content rather than registered, per
+<<not-read>>.
+
 == Conformance
 
 === Conformance of the spoke
 
-. The spoke SHALL read the five construct groups of <<constructs>>.
-. The spoke SHALL determine section levels by order of first use.
+. The spoke SHALL parse the constructs of <<constructs>> into typed nodes of the
+  reStructuredText format model.
+. The spoke SHALL determine section levels by order of first use of an adornment
+  style.
 . The spoke SHALL resolve a directive name and a role name by registry.
-. The spoke SHALL honour a role declared by the `role` directive.
 . The spoke SHALL preserve an unresolved directive or role with its name and
   content.
-. The spoke SHALL read a bibliographic field into the document metadata and
-  retain a non-bibliographic field as an element attribute.
-. The spoke SHALL read an `include` directive as a link node and SHALL NOT
-  follow it during parsing.
+. The spoke SHALL read a docinfo field list into the document metadata and
+  retain a field list elsewhere as a definition list.
+. The spoke SHALL NOT claim the two-step include operation of CD 1, because it
+  does not represent an include edge.
 . The spoke SHALL implement the inline markup start-string and end-string
   recognition rules of the language.
+. The spoke SHALL apply the downgrades of <<downgrades>> and no others.
 
 === Status of the implementation
 
-The implementation of this spoke is in progress. It is tracked in
+The spoke is implemented and bidirectional, and its round-trip through the
+canonical model is stable. It landed as ceradoc-ruby#616, which closed
 ceradoc-ruby#609.
 
-Until that work lands, no construct in this document is available in a released
-version of Ceradoc. This document is normative for the spoke when it lands, and
-a reader who needs reStructuredText input today should treat the spoke as absent
-rather than as partially present.
+Its parse lane is the same as the LaTeX spoke's: the spoke compiles its artifact
+without a bindings table and parses through the Parsanol PARG artifact lane,
+because the engine's declarative bindings lane requires a `model_bindings` table
+whose `via:` hooks do not yet exist for this format. The gap is tracked as
+ceradoc-rs#30, whose stated scope names the hook sets for LaTeX and Selagraph;
+this format is in the same position by the same mechanism. CD 8 specifies what
+follows from it.
+
+Where this document and the declared grammar disagree, the grammar is
+authoritative and this document is defective.

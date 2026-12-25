@@ -1,6 +1,6 @@
 = CD 7: Selagraph syntax
 :docnumber: 7
-:edition: 1
+:edition: 2
 :revdate: 2026-12-25
 :copyright-year: 2026
 :language: en
@@ -15,12 +15,6 @@
 This document is part of the Ceradoc specifications series. It specifies the
 Selagraph syntax: the carrier syntax whose design makes the superset principle
 of CD 2 native rather than added.
-
-IMPORTANT: This document is the *normative* definition of the Selagraph syntax.
-The first implementation of the spoke is in progress and is tracked in
-ceradoc-ruby#611. This document defines the syntax; the implementation is
-incomplete, and where the two differ this document is authoritative and the
-implementation has a defect.
 
 == Introduction
 
@@ -45,6 +39,11 @@ exercises, and where the corpus is silent it defines the rule that follows from
 the rest of the design. Those definitions are normative decisions of this
 document and are not marked as provisional.
 
+The syntax is implemented. Selagraph had no implementation in any language before
+ceradoc-ruby#614, which landed a structural PARG grammar, a typed format model,
+both canonical transformers and a serializer. The spoke parses the reference
+document and round-trips it through the canonical model.
+
 === Purpose and scope
 
 This document specifies:
@@ -53,6 +52,8 @@ This document specifies:
 * the module system, and how a module declares a vocabulary of semantic types;
 * the mapping from each construct to a document model node;
 * how a third party extends the syntax by declaring a module;
+* the normalizations a round-trip applies, stated as normalizations;
+* the limits of the implementation, stated as limits;
 * the conformance criteria for a Selagraph spoke.
 
 === Conformance
@@ -75,6 +76,7 @@ together with its name and the construct's content.
 * CD 1: Ceradoc generic document model
 * CD 2: The superset principle
 * CD 3: AsciiDoc superset
+* CD 8: Runtimes and language bindings
 * Selagraph design statement (`README.adoc`) and reference document
   (`rice.sel`)
 
@@ -101,9 +103,18 @@ construct, holding imports, module configuration and metadata
 a brace-delimited reference to a value, replaced by that value when the document
 is resolved
 
+=== insertion
+a single-angle-bracket reference to a declared region of a module, whose
+content is included at the reference position
+
 === declaration
 a construct that asserts a fact about the document — a type, a configuration
 value, a metadata value — rather than document content
+
+=== normalization
+a deliberate rewriting of one spelling of a construct into another equivalent
+spelling on the way back out, applied because the canonical model records the
+meaning and not the spelling
 
 [[constructs]]
 == Constructs
@@ -125,6 +136,11 @@ followed by the word `preamble`, alone on its line. It opens the preamble.
 
 The preamble holds the document's declarations and holds no content. Content
 begins with the first typed section.
+
+The document title is written the AsciiDoc way, with a single `=` and a space,
+because the corpus writes it that way — exactly as it inherits `[cols=…]` tables
+and `image::` from AsciiDoc. The grammar reads it at level 0, which keeps it out
+of the section numbering.
 
 === Imports
 
@@ -195,6 +211,10 @@ to the end of the line. A value MAY be written with a leading comma-separated
 second field, as in `technical-committee: 34, Food products`, in which case the
 module interprets the two fields.
 
+The indentation form and the braced form are equivalent, and the spoke nests them
+identically: `appendix:` followed by two indented lines produces the same entry
+tree as `appendix { caption: Annex … }`. The choice between them is the author's.
+
 === Metadata
 
 A module's metadata is declared in a block named for the module.
@@ -259,11 +279,17 @@ A key with no value in a `document` block asserts a boolean, as with `toc:`. A
 conforming spoke SHALL read `meta` into document-local metadata and `document`
 into document settings, and SHALL NOT conflate either with module metadata.
 
+The split between a metadata block and a configuration block is made on the
+/declared name/ of the block — a `.meta` suffix, or the bare name `meta`, is
+metadata and anything else is configuration. The rule is the syntax's own
+namespacing rule, not content sniffing, which is what lets a conforming spoke
+classify a block of a module it has never seen.
+
 === Typed sections
 
 A section heading is a run of two or more tildes followed by a title. The number
 of tildes is the depth: `~~` is the outermost content section, `~~~` the next,
-and so on. A conforming spoke SHALL read at least four levels.
+and so on. The spoke reads two through six tildes.
 
 The heading is followed, optionally, by a `type:` declaration on its own
 indented line.
@@ -288,6 +314,10 @@ asserted, by name, from a vocabulary the document imported. A conforming spoke
 SHALL resolve the value against the vocabularies in scope and SHALL NOT resolve
 it by matching the string against a list written in the parser.
 
+The spoke carries the declared type as data on a typed element attribute of the
+canonical section, and reads it back off that attribute. No parser branch and no
+transformer dispatch names a type value.
+
 A section MAY take its title from an interpolation, in which case the
 interpolation supplies the title and, at the same time, the type.
 
@@ -305,7 +335,8 @@ form is a shorthand for the explicit pair: a title interpolation and a type
 declaration are two readings of one reference, and a conforming spoke SHALL
 produce the same node from either.
 
-A section with no title is written with the reserved interpolation `{blank}`.
+A section with no title is written with the reserved interpolation `{blank}`, or
+with a bare heading line whose attribute block carries a `title:` declaration.
 
 [source,text]
 ----
@@ -342,6 +373,10 @@ These attributes are carried from the AsciiDoc carrier, which CD 3 specifies.
 A conforming spoke SHALL read them and SHALL map them to the corresponding
 document model properties.
 
+A block attribute line is kept verbatim as the styling channel it is: the
+following block owns its interpretation. `[%inline-header]` is an exception in
+one respect, stated at <<limits>>.
+
 === Interpolation
 
 An interpolation is a brace-delimited reference to a value.
@@ -371,6 +406,10 @@ argument. A conforming spoke SHALL resolve a filter it knows and SHALL preserve
 an interpolation whose filter it does not know, with the path and the filter
 intact, rather than emitting nothing.
 
+The spoke carries an interpolation as a typed span whose element attribute
+records the path, which is what lets the path and the filter survive the hub
+whether or not a later stage can resolve them.
+
 === Module functions
 
 A module may declare functions. A function call is a module name, a function
@@ -390,6 +429,10 @@ A function call is a declaration that produces content: the function returns the
 module's boilerplate or a resolved value. A conforming spoke SHALL resolve a
 function from the module's declaration and SHALL preserve a call it cannot
 resolve, with the module name, the function name and the arguments intact.
+
+A call MAY take a brace body, and the corpus closes an argument list both with
+`)` and with `}`; both are read, and the spelling is captured so that the call
+returns the way it was written.
 
 === Value constructors
 
@@ -414,11 +457,12 @@ body; it declares a named group.
 
 `iso712 = bib.iso(code: 712)` is a binding: a name, an equals sign, and a
 constructor call. The binding makes the value referable by that name for the rest
-of the document, which is what allows `<<iso712>>` to resolve later.
+of the document, which is what allows `\<<iso712>>` to resolve later.
 
 `bib.iso(code: 712, stage: dis, parts: all)` is a namespaced constructor with
 named arguments.
 
+[[argument-style]]
 === Argument style
 
 Two argument styles appear in the language, and their distribution is not
@@ -456,6 +500,12 @@ This is distinct from a cross-reference, which uses double angle brackets. The
 single-bracket form asserts that the region's declared boilerplate is included
 at this position; the double-bracket form refers to a target.
 
+The distinction is lexical and not contextual: an insertion's target is a
+/qualified/ name, containing at least one dot, while the short cross-reference
+form's target is a bare name. `<iso-standard.foreword.boilerplate>` is an
+insertion and `<hdk>` is a cross-reference, and a conforming spoke SHALL tell
+them apart without consulting a registry.
+
 === Review annotations
 
 A review annotation is a named annotation with arguments and a body.
@@ -481,9 +531,14 @@ conforming spoke SHALL map it to an annotation node carrying the arguments as
 properties, and SHALL NOT splice the body into the document's content flow, and
 SHALL NOT discard it.
 
+The spoke maps it onto the annotation node the canonical model already has, with
+the annotation type and label read back off that node. It does not invent a
+second annotation node for the format.
+
 The annotation type is itself a type value drawn from a vocabulary, and a
 conforming spoke SHALL resolve it by vocabulary rather than by a fixed list.
 
+[[terms]]
 === Terms
 
 A term is declared in one of two forms.
@@ -552,6 +607,9 @@ The two forms are equivalent in what they assert. A conforming spoke SHALL
 produce the same term node from either, which is the same equivalence CD 2
 specifies for `[conformance_test]` and `[requirement,type=conformance_test]`.
 
+Because they are equivalent, the spoke writes one of them back. Which one, and
+why, is stated at <<limits>>.
+
 === Cross-references
 
 A cross-reference is double angle brackets around a target, optionally with a
@@ -569,7 +627,7 @@ The locality is separated from the target by a comma and runs to the closing
 bracket. It names a position within the target: a clause, a section, a table, a
 figure.
 
-The short form is single angle brackets around a target.
+The short form is single angle brackets around a bare target.
 
 [source,text]
 ----
@@ -578,8 +636,12 @@ excluding _HDK_ (<hdk>)
 
 A conforming spoke SHALL resolve the short form only against a target declared
 with a reverse reference (`r:`), and SHALL read a single-bracket reference whose
-target is a module region as a boilerplate inclusion, per
+target is a qualified name as a boilerplate inclusion, per
 <<boilerplate-inclusion>>.
+
+The two cross-reference spellings are one meaning with two writings, and a
+conforming spoke SHALL put each back the way it was written: the capture records
+which spelling matched, so a document using both round-trips with both.
 
 === Prose layer
 
@@ -589,7 +651,7 @@ emphasis and strong; superscript and subscript; passthroughs; inline and block
 mathematics; inline and block images with captions; tables with column
 specifications, header and footer rows, and row and column spans; footnotes and
 footnote references; definition-list items; comments; quotations with citation
-attributes; and bibliography entries of the anchored list form.
+attributes; admonitions; and bibliography entries of the anchored list form.
 
 [source,text]
 ----
@@ -614,6 +676,12 @@ construct set of CD 3, and SHALL NOT re-specify those constructs. The prose laye
 is not a second syntax: it is the same carrier, and a construct that CD 3
 specifies is read here as CD 3 reads it.
 
+The prose layer is read from the same grammar, not borrowed from the AsciiDoc
+grammar. A table's delimiter character is captured as state so the same rule
+reads every legal delimiter; a delimited block's fence is captured as state so
+`++++` bodies may contain `++`; and a macro form precedes the emphasis form in
+the inline rule, so `stem:[t_90]` is never read as italic `_90`.
+
 === Comments and assignments
 
 A line beginning with `//` is a comment. An assignment of the form
@@ -630,6 +698,10 @@ this.secnum = nil
 
 Here `this.secnum = nil` suppresses section numbering for the remainder of the
 scope. An assignment is a declaration and produces no content.
+
+An attribute line and a document attribute are distinct forms and are both read:
+`key: value` at the start of a line is an attribute, and `:key: value` is the
+AsciiDoc-inherited document attribute.
 
 == The module system
 
@@ -693,50 +765,110 @@ type can act on them downstream.
 
 [cols="2,2",options="header"]
 |===
-| Construct | Document model node
+| Construct | Canonical node
 
 | `use <module>`
-| no node; a scope declaration
+| no node; a declared-vocabulary element attribute on the document
 
 | `<module> { … }`
-| no node; module configuration held on the document
+| no node; module configuration, flattened onto element attributes
 
 | `<module>.meta { … }`, `meta { … }`
-| metadata node, with the module's declared fields
+| document metadata, with the module's declared fields as dotted keys
 
 | `document { … }`
 | document settings
 
 | `~~ Title` with `type:`
-| section element, type resolved from the module vocabulary
+| section element, the declared type carried as a typed element attribute
 
 | `~~ { <module>.<region> }`
 | section element, title and type from the declared region
 
 | `<module>.<fn>(…)`
-| the function's returned content, typed as the function declares
+| passthrough block carrying the call's source spelling
 
 | `review(…) { … }`
-| annotation block, arguments as properties, body as content
+| annotation block, arguments as element attributes, body as content
 
 | `<module>.term ( … )`, `~~~ Term` with field lines
 | term node with definition, alternatives, domain, examples and source
 
-| `<<target>>`, `<<target,locality>>`, `<target>`
+| `\<<target>>`, `\<<target,locality>>`, `<target>`
 | cross-reference element with target and locality
 
 | `{ path }`
-| interpolated text, resolved
+| span element, the path carried as a typed element attribute
 
 | `{ path.filter(…) }`
-| interpolated text, resolved through the filter
+| span element, path and filter carried as a typed element attribute
 
 | `<module>.<region>.boilerplate`
-| the region's declared content, included
+| passthrough block carrying the insertion's source spelling
 
 | prose constructs
 | the nodes CD 3 specifies for them
 |===
+
+A construct with no canonical equivalent — a method call, an assignment, an
+insertion — is passed through with its own spelling and read back through the
+parser on the way out. The spoke does not invent a format-specific discriminator
+string and compare it later, because a discriminator compared by a transformer
+is a dispatch branch, and a dispatch branch per construct is what CD 2 forbids.
+
+[[normalizations]]
+== Normalizations
+
+A canonical round-trip normalizes three things. None of them is a loss of
+meaning; each is a change of spelling, and each is stated here rather than left
+to be discovered.
+
+Metadata nesting is normalized to the nested-key form.:: The spoke flattens a
+metadata block's entry tree into dotted keys on the way into the hub, and groups
+those keys back into named blocks and a nested entry tree on the way out. A
+block written with the indentation form therefore returns in the nested-key
+form. The entry tree is preserved; the layout is not.
+
+Paragraphs reflow.:: A paragraph is carried as inline content and written back
+from that content, so a hard-wrapped source paragraph returns rewrapped. The
+words and the inline constructs survive; the line breaks of the source do not.
+
+A constructor-form term returns in field form.:: The two term spellings are
+equivalent, per <<terms>>, and the spoke writes the lightweight `~~~` field form
+rather than the constructor. A document whose reference file declares three
+terms as constructors therefore returns with three more headings than it had.
+The term, its fields and its definition are preserved; the spelling is not.
+
+[[limits]]
+== Limits of the implementation
+
+The limits of the implementation are stated so that no reader discovers them
+from a silent failure. They are limits of the implementation and not decisions
+of the syntax, and this document remains normative where the two differ. The
+first three are limits of what a round-trip preserves; the last is a limit of
+which lane the spoke parses through.
+
+Metadata nesting is normalized, per <<normalizations>>.:: A consumer that needs
+the source layout of a metadata block, as opposed to its entry tree, does not
+get it from a round-trip.
+
+A constructor-form term returns in field form, per <<normalizations>>.:: The
+constructor spelling is not recovered on the way out, so a round-trip is not
+byte-identical for a document that uses it.
+
+`[%inline-header]` is carried but its run-in behaviour is not applied.:: The
+attribute line is read, kept verbatim and written back, because a block
+attribute line is the AsciiDoc-inherited styling channel and the following block
+owns its interpretation. No stage of the spoke merges such a heading into its
+content, so the assertion the document made survives the round-trip while the
+behaviour it asks for is left to a consumer that acts on it.
+
+The spoke also does not parse through the engine's declarative bindings lane. Its
+artifact carries no `model_bindings` table, because producing one means
+re-expressing the spoke's tree and inline builders as binding rules whose `via:`
+hooks do not yet exist in the engine; the gap is tracked as ceradoc-rs#30. The
+spoke therefore parses through the Parsanol PARG artifact lane, and CD 8
+specifies what follows from that.
 
 == Conformance
 
@@ -747,8 +879,9 @@ type can act on them downstream.
   scope, and SHALL NOT enumerate permitted type values in the parser.
 . The spoke SHALL load a module by name and SHALL accept a module it has not
   previously seen.
-. The spoke SHALL read a `<module>.meta` block into a typed metadata node whose
-  fields are the module's declared fields, and SHALL retain an undeclared field.
+. The spoke SHALL read a `<module>.meta` block into typed document metadata
+  whose fields are the module's declared fields, and SHALL retain an undeclared
+  field.
 . The spoke SHALL read both argument styles of <<argument-style>>.
 . The spoke SHALL map a review annotation to an annotation node and SHALL NOT
   splice its body into the content flow.
@@ -771,14 +904,19 @@ type can act on them downstream.
 
 . The spoke MAY resolve a short-form cross-reference against a reverse reference
   declared with `r:`.
-. The spine MAY resolve an interpolation at parse time or defer resolution to a
+. The spoke MAY resolve an interpolation at parse time or defer resolution to a
   later stage, provided the unresolved form is preserved.
 
 == Status of the implementation
 
-The first implementation of the Selagraph spoke is in progress. It is tracked in
-ceradoc-ruby#611.
+The syntax is implemented and released. The implementation landed as
+ceradoc-ruby#614, which closed ceradoc-ruby#611, and it is in the `ceradoc` gem
+from 3.0.25. The spoke parses the reference document `rice.sel`, converts it to
+the canonical model and back, and round-trips every named construct of that
+document.
 
 This document is normative for that implementation. Where the implementation
-does not yet realize a construct specified here, the implementation is
-incomplete; the specification is not thereby provisional.
+does not realize a construct specified here, the implementation is incomplete;
+the specification is not thereby provisional. <<limits>> enumerates the three
+respects in which the implementation deliberately rewrites rather than preserves,
+and those are the whole of the known difference.
