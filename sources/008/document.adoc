@@ -291,11 +291,13 @@ has found a binding defect, and there is no third possibility.
 [[format-reach]]
 === Reach by runtime
 
-The engine's bundled sealed artifacts are the AsciiDoc and the Markdown grammars,
-and the transforms and serializers it carries are those two formats'. The three
-non-Ruby bindings therefore reach AsciiDoc and Markdown. The Ruby runtime reaches
-those two through the engine and additionally carries format spokes implemented
-on the Ruby side.
+The engine's bundled sealed artifacts are the AsciiDoc, Markdown, LaTeX,
+reStructuredText and Selagraph grammars. The transforms and serializers it
+carries are the AsciiDoc and the Markdown ones, so the three non-Ruby bindings
+reach those two end to end, and the Rust runtime — which is the engine —
+additionally parses the other three to their format models. The Ruby runtime
+reaches all five, and additionally carries format spokes implemented on the Ruby
+side.
 
 [cols="2,1,1,1,1",options="header"]
 |===
@@ -318,49 +320,55 @@ on the Ruby side.
 | yes
 
 | LaTeX (CD 5)
-| no
+| parse
 | no
 | no
 | yes
 
 | reStructuredText (CD 6)
-| no
+| parse
 | no
 | no
 | yes
 
 | Selagraph
-| no
+| parse
 | no
 | no
 | yes
 |===
 
+`parse` is a reach of one direction: the runtime reads the syntax into its
+format model through the engine, and does not transform that model to the
+canonical one or serialize the syntax back. `yes` is the full reach.
+
 The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
 the two Mirror serializations, which CD 1 catalogues and which no other runtime
 reaches.
 
-=== Formats outside the engine's lane
+=== Formats the engine parses but does not transform
 
 LaTeX and reStructuredText are specified in CD 5 and CD 6, and Selagraph is
 specified in the link:https://www.selagraph.org/docs/[Selagraph specifications].
-All three are implemented and released, but they are not implemented in the
-engine. Each has a structural grammar and a typed model of its own, and each
-parses in the Ruby runtime through a PARG artifact lane rather than through the
-engine's declarative bindings lane.
+All three are implemented and released, and all three now parse in the engine:
+each artifact carries a `model_bindings` table, and each format's capture-tree
+walk is expressed as binding rules whose `via:` hooks the engine's hook table
+implements (ceradoc-rs#30 for LaTeX and Selagraph, ceradoc-rs#31 for
+reStructuredText). A document in any of the three therefore parses to the same
+format model in the Rust runtime and in the Ruby runtime, and the sealed vectors
+of each format are the cross-runtime parity check for that claim.
 
-The reason is one gap and not three. The declarative lane requires an artifact
-carrying a `model_bindings` table, and the engine rejects an artifact that lacks
-one. Producing that table means re-expressing a format's capture-tree walk as
-binding rules whose `via:` hooks must already exist in the engine's hook table,
-and for these formats they do not. The gap is tracked as ceradoc-rs#30, whose
-stated scope names the hook sets for LaTeX and Selagraph; reStructuredText is in
-the same position by the same mechanism.
+What the engine does not yet carry is the other two thirds of a reach: the
+format's transform to the canonical model and its serializer. Those remain
+Ruby-side, so a LaTeX, reStructuredText or Selagraph document converts to and
+from the canonical model in the Ruby runtime only. The Python and JavaScript
+bindings reach the engine's parse but do not yet expose it, so their reach is
+stated as none rather than as inherited.
 
-The consequence is stated rather than implied: those three formats get none of
-the cross-runtime guarantees the engine's formats have, and a document written in
-one of them is reachable from the Ruby runtime only. Their specifications remain
-normative; their reach is one runtime.
+The consequence is stated rather than implied: a document written in one of
+those three syntaxes parses to the same format model in the Rust and Ruby
+runtimes, but converts and serializes in the Ruby runtime only. Their
+specifications remain normative; their full reach is one runtime.
 
 == Obtaining the engine
 
