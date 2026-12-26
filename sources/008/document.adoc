@@ -292,12 +292,10 @@ has found a binding defect, and there is no third possibility.
 === Reach by runtime
 
 The engine's bundled sealed artifacts are the AsciiDoc, Markdown, LaTeX,
-reStructuredText and Selagraph grammars. The transforms and serializers it
-carries are the AsciiDoc and the Markdown ones, so the three non-Ruby bindings
-reach those two end to end, and the Rust runtime — which is the engine —
-additionally parses the other three to their format models. The Ruby runtime
-reaches all five, and additionally carries format spokes implemented on the Ruby
-side.
+reStructuredText and Selagraph grammars, and it carries the transform to the
+canonical model and the serializer of all five. Every runtime therefore reaches
+all five end to end. The Ruby runtime additionally carries format spokes
+implemented on the Ruby side, which no other runtime reaches.
 
 [cols="2,1,1,1,1",options="header"]
 |===
@@ -320,55 +318,63 @@ side.
 | yes
 
 | LaTeX (CD 5)
-| parse
-| no
-| no
+| yes
+| yes
+| yes
 | yes
 
 | reStructuredText (CD 6)
-| parse
-| no
-| no
+| yes
+| yes
+| yes
 | yes
 
 | Selagraph
-| parse
-| no
-| no
+| yes
+| yes
+| yes
 | yes
 |===
 
-`parse` is a reach of one direction: the runtime reads the syntax into its
-format model through the engine, and does not transform that model to the
-canonical one or serialize the syntax back. `yes` is the full reach.
+`yes` is the full reach: the runtime reads the syntax into its format model,
+transforms that model to the canonical one and back, and serializes the syntax
+again. A reach of one direction only would be stated as `parse`; no row carries
+that value today.
 
 The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
 the two Mirror serializations, which CD 1 catalogues and which no other runtime
 reaches.
 
-=== Formats the engine parses but does not transform
+=== The three latecomers, and what their parity is worth
 
 LaTeX and reStructuredText are specified in CD 5 and CD 6, and Selagraph is
 specified in the link:https://www.selagraph.org/docs/[Selagraph specifications].
-All three are implemented and released, and all three now parse in the engine:
-each artifact carries a `model_bindings` table, and each format's capture-tree
-walk is expressed as binding rules whose `via:` hooks the engine's hook table
-implements (ceradoc-rs#30 for LaTeX and Selagraph, ceradoc-rs#31 for
-reStructuredText). A document in any of the three therefore parses to the same
-format model in the Rust runtime and in the Ruby runtime, and the sealed vectors
-of each format are the cross-runtime parity check for that claim.
+They reached the engine later than AsciiDoc and Markdown, in two steps, and
+stating the steps is what tells a reader how much weight their parity carries.
 
-What the engine does not yet carry is the other two thirds of a reach: the
-format's transform to the canonical model and its serializer. Those remain
-Ruby-side, so a LaTeX, reStructuredText or Selagraph document converts to and
-from the canonical model in the Ruby runtime only. The Python and JavaScript
-bindings reach the engine's parse but do not yet expose it, so their reach is
-stated as none rather than as inherited.
+The first step was parsing: each artifact carries a `model_bindings` table, and
+each format's capture-tree walk is expressed as binding rules whose `via:` hooks
+the engine's hook table implements (ceradoc-rs#30 for LaTeX and Selagraph,
+ceradoc-rs#31 for reStructuredText). The second step was the transform to the
+canonical model and the serializer, ported format by format
+(ceradoc-rs#41 for Selagraph and LaTeX, ceradoc-rs#42 for reStructuredText).
+Both steps are complete, so a document in any of the three parses, converts and
+serializes in every runtime.
 
-The consequence is stated rather than implied: a document written in one of
-those three syntaxes parses to the same format model in the Rust and Ruby
-runtimes, but converts and serializes in the Ruby runtime only. Their
-specifications remain normative; their full reach is one runtime.
+What their parity is worth is stated precisely rather than assumed. For each of
+the three, the engine's transform and serializer are pinned against that
+format's sealed vector corpus in both directions — the transform value-equal to
+the sealed canonical model, the serializer byte-equal to the sealed canonical
+bytes. Those vectors were sealed by the Ruby runtime, so the check is a real
+cross-runtime one and not a runtime comparing itself to itself.
+
+One limit is recorded rather than smoothed over. reStructuredText is a fixed
+point through the canonical model for every sealed case but one, and the
+exception is the same in the Ruby runtime: the typed children of a definition
+item are not carried on the wire, so a round trip through the canonical model
+reads back only the flat definition strings and re-escapes the markup characters
+inside them. It is a property of the model's wire shape and not a divergence
+between runtimes.
 
 == Obtaining the engine
 
@@ -391,9 +397,15 @@ and it requires no Rust toolchain to install. Wheels are published for macOS, fo
 Linux in both the manylinux and musllinux flavours across six architectures,
 and for Windows on two.
 
-The package bundles the sealed AsciiDoc grammar artifact, so a caller constructs
-an engine with no arguments; a caller who needs a different sealed grammar passes
-its artifact text, and the engine verifies the checksum before running.
+The package bundles the sealed artifacts of all five grammars, so a caller
+constructs an engine with no arguments for AsciiDoc and reaches the other four
+through the entry points named for them, each of which loads the artifact of its
+own grammar; a caller who needs a different sealed grammar passes its artifact
+text, and the engine verifies the checksum before running.
+
+One entry point is not uniform across platforms: the three `*_to_html`
+conversions are absent on Windows, where the engine compiles its HTML layer out.
+The package states this rather than leaving a caller to discover it.
 
 === JavaScript and WebAssembly
 
@@ -403,11 +415,19 @@ the wrapper loads the payload relative to the module in a browser and from the
 installed package in Node, and a caller who needs to control that loading
 themselves may supply the payload instead.
 
-The package bundles the sealed AsciiDoc grammar artifact and exposes generated
-TypeScript declarations for the model types, so the canonical model is typed at
-the call site rather than described in prose. A caller who needs a different
-sealed grammar passes its artifact text, and the engine verifies the checksum
-before running.
+The package bundles the sealed artifacts of all five grammars and exposes
+generated TypeScript declarations for the model types, so the canonical model is
+typed at the call site rather than described in prose. A caller who needs a
+different sealed grammar passes its artifact text, and the engine verifies the
+checksum before running.
+
+Two limits follow from the target and are stated rather than left to be
+discovered. The package exposes no `*_to_html` conversion at all: the engine
+compiles its HTML layer out on WebAssembly, so this runtime's reach stops at
+Markdown and AsciiDoc as conversion targets. And the generated declarations
+cover the AsciiDoc, Markdown and canonical model layers only, so the LaTeX,
+reStructuredText and Selagraph format models are typed at the call site by their
+wire discriminator rather than by generated structures.
 
 === Ruby
 
@@ -426,8 +446,10 @@ Two respects in which the runtimes are not at parity are stated here, because a
 document that implies parity is worse than one that records a gap.
 
 Reach is not uniform.:: The Ruby runtime reaches every format CD 1 catalogues.
-The other three reach two. <<format-reach>> is the whole truth of the matter and
-no reader should infer more from the shared name.
+The other three reach the five carrier syntaxes of <<format-reach>> and none of
+the Ruby-side spokes, so HTML, DOCX, ODT, CHAM, OSCAL and the two Mirror
+serializations remain reachable from one runtime only. <<format-reach>> is the
+whole truth of the matter and no reader should infer more from the shared name.
 
 The Ruby binding pins the engine by revision.:: The Ruby gem's native extension
 is built against a pinned source revision of the engine rather than against the
