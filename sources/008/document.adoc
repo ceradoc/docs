@@ -345,6 +345,68 @@ The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL an
 the two Mirror serializations, which CD 1 catalogues and which no other runtime
 reaches.
 
+[[conformance-reach]]
+=== Reach of the sealed-corpus conformance
+
+Reach by runtime states what each runtime can do. What the sealed parity
+corpus proves cross-runtime is a narrower statement, and it is recorded per
+(format, layer) rather than per format: a format has a `parse` lane — its
+artifact's `model_bindings` table inflating the parse tree into typed model
+nodes — before it has a `hub` lane, the engine's transform to the canonical
+model and its serializer. A per-format statement would either over-claim the
+hub lane or understate the parse lane.
+
+The reach is generated from `native_reach` in the sealed manifest
+(`roundtrip/vectors/manifest.yml`, written by ceradoc-ruby's
+`rake roundtrip:vectors:seal`), and every conformance runner — Rust, Python,
+TypeScript — generates its own covered / not covered statement from that same
+field. The table is reproduced here exactly as the manifest states it:
+
+[cols="2,1,1,3",options="header"]
+|===
+| Carrier syntax
+| `parse`
+| `hub`
+| What a sealed vector for it proves
+
+| AsciiDoc (CD 3)
+| ✓
+| ✓
+| Cross-runtime parity at both layers: the engine's parse and its canonical transform + serializer are compared with the Ruby lane, vector by vector.
+
+| Markdown (CD 4)
+| ✓
+| ✓
+| Same as AsciiDoc.
+
+| LaTeX (CD 5)
+| ✓
+| ✓
+| Same as AsciiDoc.
+
+| reStructuredText (CD 6)
+| ✓
+| —
+| Cross-runtime parity for the format model only; the hub vectors seal the Ruby lane against itself.
+
+| Selagraph
+| ✓
+| ✓
+| Same as AsciiDoc.
+|===
+
+A lane marked — is reported by every runner as *not covered*, never as a pass:
+a vector for a parse-only format runs its format-model comparison, and the
+hub layer is counted as uncovered. The mark is a statement about ceradoc-ruby's
+engine pin, not about the engine: reStructuredText's hub lane is ported
+(ceradoc-rs#42), but the Ruby runtime's pinned engine revision predates the
+port, so its shadow lane does not compare the hub vectors yet and the manifest
+records the layer as not covered until the pin and the shadow land
+(ceradoc-rs#31). The reach table above and this table are therefore two
+different statements — what a runtime reaches, and what the sealed corpus has
+so far proven cross-runtime — and the second catches up with the first when the
+pin moves.
+
 === The three latecomers, and what their parity is worth
 
 LaTeX and reStructuredText are specified in CD 5 and CD 6, and Selagraph is
@@ -361,12 +423,16 @@ canonical model and the serializer, ported format by format
 Both steps are complete, so a document in any of the three parses, converts and
 serializes in every runtime.
 
-What their parity is worth is stated precisely rather than assumed. For each of
-the three, the engine's transform and serializer are pinned against that
-format's sealed vector corpus in both directions — the transform value-equal to
-the sealed canonical model, the serializer byte-equal to the sealed canonical
-bytes. Those vectors were sealed by the Ruby runtime, so the check is a real
-cross-runtime one and not a runtime comparing itself to itself.
+What their parity is worth is stated precisely rather than assumed. For LaTeX
+and Selagraph, the engine's transform and serializer are pinned against the
+format's sealed vector corpus in both directions in every runtime's
+conformance run — the transform value-equal to the sealed canonical model, the
+serializer byte-equal to the sealed canonical bytes. For reStructuredText the
+same pin holds in the engine's own parity tests and in the format-model lane of
+the cross-runtime run; <<conformance-reach>> records its hub lane as not
+covered in that run until ceradoc-ruby's engine pin lands. Those vectors were
+sealed by the Ruby runtime, so each check is a real cross-runtime one and not a
+runtime comparing itself to itself.
 
 One limit is recorded rather than smoothed over. reStructuredText is a fixed
 point through the canonical model for every sealed case but one, and the
@@ -457,7 +523,10 @@ crate version published to crates.io, and that pinned revision declares a lower
 version than the published crate. The two therefore share an architecture and a
 model schema without necessarily sharing a release number. A caller who needs to
 know which engine revision a Ruby gem was built against reads the gem's own
-manifest, not the crate registry.
+manifest, not the crate registry. The sealed corpus records its reach against
+that pin, which is why <<conformance-reach>> marks reStructuredText's hub lane as
+not covered while the engine itself already carries the lane: the statement
+moves when the pin does.
 
 Neither gap is a reading difference. Both are stated so that they are not
 mistaken for one.
