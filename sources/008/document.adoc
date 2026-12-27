@@ -386,8 +386,8 @@ field. The table is reproduced here exactly as the manifest states it:
 
 | reStructuredText (CD 6)
 | ✓
-| —
-| Cross-runtime parity for the format model only; the hub vectors seal the Ruby lane against itself.
+| ✓
+| Same as AsciiDoc.
 
 | Selagraph
 | ✓
@@ -395,17 +395,18 @@ field. The table is reproduced here exactly as the manifest states it:
 | Same as AsciiDoc.
 |===
 
-A lane marked — is reported by every runner as *not covered*, never as a pass:
-a vector for a parse-only format runs its format-model comparison, and the
-hub layer is counted as uncovered. The mark is a statement about ceradoc-ruby's
-engine pin, not about the engine: reStructuredText's hub lane is ported
-(ceradoc-rs#42), but the Ruby runtime's pinned engine revision predates the
-port, so its shadow lane does not compare the hub vectors yet and the manifest
-records the layer as not covered until the pin and the shadow land
-(ceradoc-rs#31). The reach table above and this table are therefore two
-different statements — what a runtime reaches, and what the sealed corpus has
-so far proven cross-runtime — and the second catches up with the first when the
-pin moves.
+Today every lane is ✓: all five carrier syntaxes carry a `model_bindings`
+table, and the engine carries their transform to the canonical model and their
+serializer. A lane marked — would be reported by every runner as *not covered*,
+never as a pass: a vector for a parse-only format would run its format-model
+comparison and its hub layer would be counted as uncovered. A mark is a
+statement about ceradoc-ruby's engine pin, not about the engine: a lane the
+engine carries but the pinned revision predates is recorded as not covered
+until the pin and the Ruby shadow lane land (reStructuredText's hub lane was
+recorded that way between ceradoc-rs#42 and ceradoc-ruby#695). The reach table
+above and this table are therefore two different statements — what a runtime
+reaches, and what the sealed corpus has so far proven cross-runtime — and the
+second catches up with the first when the pin moves.
 
 === The three latecomers, and what their parity is worth
 
@@ -423,16 +424,13 @@ canonical model and the serializer, ported format by format
 Both steps are complete, so a document in any of the three parses, converts and
 serializes in every runtime.
 
-What their parity is worth is stated precisely rather than assumed. For LaTeX
-and Selagraph, the engine's transform and serializer are pinned against the
+What their parity is worth is stated precisely rather than assumed. For each of
+the three, the engine's transform and serializer are pinned against the
 format's sealed vector corpus in both directions in every runtime's
 conformance run — the transform value-equal to the sealed canonical model, the
-serializer byte-equal to the sealed canonical bytes. For reStructuredText the
-same pin holds in the engine's own parity tests and in the format-model lane of
-the cross-runtime run; <<conformance-reach>> records its hub lane as not
-covered in that run until ceradoc-ruby's engine pin lands. Those vectors were
-sealed by the Ruby runtime, so each check is a real cross-runtime one and not a
-runtime comparing itself to itself.
+serializer byte-equal to the sealed canonical bytes (<<conformance-reach>>).
+Those vectors were sealed by the Ruby runtime, so each check is a real
+cross-runtime one and not a runtime comparing itself to itself.
 
 One limit is recorded rather than smoothed over. reStructuredText is a fixed
 point through the canonical model for every sealed case but one, and the
@@ -524,9 +522,10 @@ version than the published crate. The two therefore share an architecture and a
 model schema without necessarily sharing a release number. A caller who needs to
 know which engine revision a Ruby gem was built against reads the gem's own
 manifest, not the crate registry. The sealed corpus records its reach against
-that pin, which is why <<conformance-reach>> marks reStructuredText's hub lane as
-not covered while the engine itself already carries the lane: the statement
-moves when the pin does.
+that pin, so <<conformance-reach>> can trail the engine: a lane the engine
+carries but the pinned revision predates is stated as not covered until the pin
+moves (reStructuredText's hub lane, between ceradoc-rs#42 and
+ceradoc-ruby#695).
 
 Neither gap is a reading difference. Both are stated so that they are not
 mistaken for one.
