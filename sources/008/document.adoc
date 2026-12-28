@@ -292,10 +292,13 @@ has found a binding defect, and there is no third possibility.
 === Reach by runtime
 
 The engine's bundled sealed artifacts are the AsciiDoc, Markdown, LaTeX,
-reStructuredText and Selagraph grammars, and it carries the transform to the
-canonical model and the serializer of all five. Every runtime therefore reaches
-all five end to end. The Ruby runtime additionally carries format spokes
-implemented on the Ruby side, which no other runtime reaches.
+reStructuredText, Selagraph and CHAM grammars, and it carries the transform to
+the canonical model and the serializer of all six. Every runtime therefore
+reaches all six end to end. The engine also carries the CoreModel to OSCAL
+catalog serializer; OSCAL is output-only and has no parse lane, so every
+runtime reaches the serializer and none parses OSCAL. The Ruby runtime
+additionally carries format spokes implemented on the Ruby side, which no other
+runtime reaches.
 
 [cols="2,1,1,1,1",options="header"]
 |===
@@ -334,16 +337,23 @@ implemented on the Ruby side, which no other runtime reaches.
 | yes
 | yes
 | yes
+
+| CHAM
+| yes
+| yes
+| yes
+| yes
 |===
 
 `yes` is the full reach: the runtime reads the syntax into its format model,
 transforms that model to the canonical one and back, and serializes the syntax
 again. A reach of one direction only would be stated as `parse`; no row carries
-that value today.
+that value today. OSCAL is not in the table because it is not a carrier syntax:
+it has no parse lane, and its CoreModel to catalog serializer is reached from
+all four runtimes (stated in <<conformance-reach>> as `parse` —, `hub` ✓).
 
-The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
-the two Mirror serializations, which CD 1 catalogues and which no other runtime
-reaches.
+The Ruby runtime additionally carries spokes for HTML, DOCX, ODT and the two
+Mirror serializations, which CD 1 catalogues and which no other runtime reaches.
 
 [[conformance-reach]]
 === Reach of the sealed-corpus conformance
@@ -393,39 +403,53 @@ field. The table is reproduced here exactly as the manifest states it:
 | ✓
 | ✓
 | Same as AsciiDoc.
+
+| CHAM
+| ✓
+| ✓
+| Same as AsciiDoc.
+
+| OSCAL (serializer only)
+| —
+| ✓
+| No parse lane and no corpus vectors: the engine's CoreModel to OSCAL catalog serializer is pinned against the shared OSCAL fixture, and the manifest records `oscal: { parse: false, hub: true }`.
 |===
 
-Today every lane is ✓: all five carrier syntaxes carry a `model_bindings`
-table, and the engine carries their transform to the canonical model and their
-serializer. A lane marked — would be reported by every runner as *not covered*,
-never as a pass: a vector for a parse-only format would run its format-model
-comparison and its hub layer would be counted as uncovered. A mark is a
-statement about ceradoc-ruby's engine pin, not about the engine: a lane the
-engine carries but the pinned revision predates is recorded as not covered
-until the pin and the Ruby shadow lane land (reStructuredText's hub lane was
-recorded that way between ceradoc-rs#42 and ceradoc-ruby#695). The reach table
-above and this table are therefore two different statements — what a runtime
-reaches, and what the sealed corpus has so far proven cross-runtime — and the
-second catches up with the first when the pin moves.
+Today every layer of every carrier syntax is ✓: all six carrier syntaxes carry
+a `model_bindings` table, and the engine carries their transform to the
+canonical model and their serializer. OSCAL is serializer-only — declared
+`parse: false`, `hub: true` — with no parse lane and no corpus vectors, so its
+reach is proved by the shared fixture rather than by the sealed corpus. A lane
+marked — would be reported by every runner as *not covered*, never as a pass:
+a vector for a parse-only format would run its format-model comparison and its
+hub layer would be counted as uncovered. A mark is a statement about
+ceradoc-ruby's engine pin, not about the engine: a lane the engine carries but
+the pinned revision predates is recorded as not covered until the pin and the
+Ruby shadow lane land (reStructuredText's hub lane was recorded that way
+between ceradoc-rs#42 and ceradoc-ruby#695). The reach table above and this
+table are therefore two different statements — what a runtime reaches, and
+what the sealed corpus has so far proven cross-runtime — and the second
+catches up with the first when the pin moves.
 
-=== The three latecomers, and what their parity is worth
+=== The latecomers, and what their parity is worth
 
-LaTeX and reStructuredText are specified in CD 5 and CD 6, and Selagraph is
-specified in the link:https://www.selagraph.org/docs/[Selagraph specifications].
-They reached the engine later than AsciiDoc and Markdown, in two steps, and
-stating the steps is what tells a reader how much weight their parity carries.
+LaTeX and reStructuredText are specified in CD 5 and CD 6, Selagraph is
+specified in the link:https://www.selagraph.org/docs/[Selagraph specifications],
+and CHAM is implemented and released through the same PARG lane. They reached
+the engine later than AsciiDoc and Markdown, in two steps, and stating the
+steps is what tells a reader how much weight their parity carries.
 
 The first step was parsing: each artifact carries a `model_bindings` table, and
 each format's capture-tree walk is expressed as binding rules whose `via:` hooks
 the engine's hook table implements (ceradoc-rs#30 for LaTeX and Selagraph,
-ceradoc-rs#31 for reStructuredText). The second step was the transform to the
-canonical model and the serializer, ported format by format
-(ceradoc-rs#41 for Selagraph and LaTeX, ceradoc-rs#42 for reStructuredText).
-Both steps are complete, so a document in any of the three parses, converts and
-serializes in every runtime.
+ceradoc-rs#31 for reStructuredText, ceradoc-rs#58 for CHAM). The second step was
+the transform to the canonical model and the serializer, ported format by format
+(ceradoc-rs#41 for Selagraph and LaTeX, ceradoc-rs#42 for reStructuredText,
+ceradoc-rs#58 for CHAM). Both steps are complete, so a document in any of the
+four parses, converts and serializes in every runtime.
 
 What their parity is worth is stated precisely rather than assumed. For each of
-the three, the engine's transform and serializer are pinned against the
+the four, the engine's transform and serializer are pinned against the
 format's sealed vector corpus in both directions in every runtime's
 conformance run — the transform value-equal to the sealed canonical model, the
 serializer byte-equal to the sealed canonical bytes (<<conformance-reach>>).
@@ -461,13 +485,14 @@ and it requires no Rust toolchain to install. Wheels are published for macOS, fo
 Linux in both the manylinux and musllinux flavours across six architectures,
 and for Windows on two.
 
-The package bundles the sealed artifacts of all five grammars, so a caller
-constructs an engine with no arguments for AsciiDoc and reaches the other four
+The package bundles the sealed artifacts of all six grammars, so a caller
+constructs an engine with no arguments for AsciiDoc and reaches the other five
 through the entry points named for them, each of which loads the artifact of its
 own grammar; a caller who needs a different sealed grammar passes its artifact
-text, and the engine verifies the checksum before running.
+text, and the engine verifies the checksum before running. It also exposes the
+CoreModel to OSCAL catalog serializer (`core_to_oscal` / `oscal_from_core`).
 
-One entry point is not uniform across platforms: the three `*_to_html`
+One entry point is not uniform across platforms: the four `*_to_html`
 conversions are absent on Windows, where the engine compiles its HTML layer out.
 The package states this rather than leaving a caller to discover it.
 
@@ -479,19 +504,20 @@ the wrapper loads the payload relative to the module in a browser and from the
 installed package in Node, and a caller who needs to control that loading
 themselves may supply the payload instead.
 
-The package bundles the sealed artifacts of all five grammars and exposes
+The package bundles the sealed artifacts of all six grammars and exposes
 generated TypeScript declarations for the model types, so the canonical model is
 typed at the call site rather than described in prose. A caller who needs a
 different sealed grammar passes its artifact text, and the engine verifies the
-checksum before running.
+checksum before running. It also exposes the CoreModel to OSCAL catalog
+serializer (`coreToOscal` / `oscalFromCore`).
 
 Two limits follow from the target and are stated rather than left to be
 discovered. The package exposes no `*_to_html` conversion at all: the engine
 compiles its HTML layer out on WebAssembly, so this runtime's reach stops at
 Markdown and AsciiDoc as conversion targets. And the generated declarations
 cover the AsciiDoc, Markdown and canonical model layers only, so the LaTeX,
-reStructuredText and Selagraph format models are typed at the call site by their
-wire discriminator rather than by generated structures.
+reStructuredText, Selagraph and CHAM format models are typed at the call site by
+their wire discriminator rather than by generated structures.
 
 === Ruby
 
@@ -510,10 +536,11 @@ Two respects in which the runtimes are not at parity are stated here, because a
 document that implies parity is worse than one that records a gap.
 
 Reach is not uniform.:: The Ruby runtime reaches every format CD 1 catalogues.
-The other three reach the five carrier syntaxes of <<format-reach>> and none of
-the Ruby-side spokes, so HTML, DOCX, ODT, CHAM, OSCAL and the two Mirror
-serializations remain reachable from one runtime only. <<format-reach>> is the
-whole truth of the matter and no reader should infer more from the shared name.
+The other three reach the six carrier syntaxes of <<format-reach>> and the OSCAL
+serializer, and none of the Ruby-side spokes, so HTML, DOCX, ODT and the two
+Mirror serializations remain reachable from one runtime only.
+<<format-reach>> is the whole truth of the matter and no reader should infer
+more from the shared name.
 
 The Ruby binding pins the engine by revision.:: The Ruby gem's native extension
 is built against a pinned source revision of the engine rather than against the
