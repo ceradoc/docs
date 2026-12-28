@@ -294,8 +294,14 @@ has found a binding defect, and there is no third possibility.
 The engine's bundled sealed artifacts are the AsciiDoc, Markdown, LaTeX,
 reStructuredText and Selagraph grammars, and it carries the transform to the
 canonical model and the serializer of all five. Every runtime therefore reaches
-all five end to end. The Ruby runtime additionally carries format spokes
-implemented on the Ruby side, which no other runtime reaches.
+all five end to end. The engine also carries a hub lane for the container
+formats ODT and DOCX (ceradoc-rs#57): ODT is read from package bytes to the
+canonical model and is input-only, and DOCX is read to the canonical model and
+serialized back to a package. Neither container has a grammar artifact or a
+format-model layer; all four runtimes expose the hub entry points and reach
+them, and the table below records the carrier syntaxes only. The Ruby runtime
+additionally carries spokes for HTML, CHAM, OSCAL and the two Mirror
+serializations implemented on the Ruby side, which no other runtime reaches.
 
 [cols="2,1,1,1,1",options="header"]
 |===
@@ -341,9 +347,12 @@ transforms that model to the canonical one and back, and serializes the syntax
 again. A reach of one direction only would be stated as `parse`; no row carries
 that value today.
 
-The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
-the two Mirror serializations, which CD 1 catalogues and which no other runtime
-reaches.
+The ODT and DOCX hub lanes are not carrier syntaxes — they have no grammar
+artifact — and are stated in <<conformance-reach>>: across all four runtimes
+ODT's reach is parse to the canonical model only (input-only), and DOCX's is
+parse and canonical serialization. The Ruby runtime additionally carries spokes
+for HTML, CHAM, OSCAL and the two Mirror serializations, which CD 1 catalogues
+and which no other runtime reaches.
 
 [[conformance-reach]]
 === Reach of the sealed-corpus conformance
@@ -393,20 +402,36 @@ field. The table is reproduced here exactly as the manifest states it:
 | ✓
 | ✓
 | Same as AsciiDoc.
+
+| DOCX (container)
+| —
+| ✓
+| Cross-runtime parity for the hub layer only: the engine's package parse to the canonical model and its package serializer are compared with the Ruby lane, vector by vector; no format-model layer.
+
+| ODT (container)
+| —
+| ✓
+| Cross-runtime parity for the hub layer only: the engine's package parse to the canonical model is compared with the Ruby lane (ODT is input-only); no format-model layer.
 |===
 
-Today every lane is ✓: all five carrier syntaxes carry a `model_bindings`
+Every layer of the five carrier syntaxes is ✓: each carries a `model_bindings`
 table, and the engine carries their transform to the canonical model and their
-serializer. A lane marked — would be reported by every runner as *not covered*,
-never as a pass: a vector for a parse-only format would run its format-model
-comparison and its hub layer would be counted as uncovered. A mark is a
-statement about ceradoc-ruby's engine pin, not about the engine: a lane the
-engine carries but the pinned revision predates is recorded as not covered
-until the pin and the Ruby shadow lane land (reStructuredText's hub lane was
-recorded that way between ceradoc-rs#42 and ceradoc-ruby#695). The reach table
-above and this table are therefore two different statements — what a runtime
-reaches, and what the sealed corpus has so far proven cross-runtime — and the
-second catches up with the first when the pin moves.
+serializer. The two container formats have a hub lane only: their `parse`
+column is — because they have no `.parg` format-model grammar, and their `hub`
+column is ✓ because the engine parses the package bytes to the canonical model
+— and, for DOCX, also serializes the canonical model back to a package — with
+the Ruby lane (ceradoc-rs#57). A lane marked — would be reported by every
+runner as *not covered*, never as a pass: a format with only a format-model
+lane runs its format-model comparison and its hub layer is counted as
+uncovered, while a container format's absent format-model layer is reported
+with zero vectors and its hub vectors are replayed. A mark is a statement about
+ceradoc-ruby's engine pin, not about the engine: a lane the engine carries but
+the pinned revision predates is recorded as not covered until the pin and the
+Ruby shadow lane land (reStructuredText's hub lane was recorded that way between
+ceradoc-rs#42 and ceradoc-ruby#695). The reach table above and this table are
+therefore two different statements — what a runtime reaches, and what the
+sealed corpus has so far proven cross-runtime — and the second catches up with
+the first when the pin moves.
 
 === The three latecomers, and what their parity is worth
 
@@ -510,10 +535,12 @@ Two respects in which the runtimes are not at parity are stated here, because a
 document that implies parity is worse than one that records a gap.
 
 Reach is not uniform.:: The Ruby runtime reaches every format CD 1 catalogues.
-The other three reach the five carrier syntaxes of <<format-reach>> and none of
-the Ruby-side spokes, so HTML, DOCX, ODT, CHAM, OSCAL and the two Mirror
-serializations remain reachable from one runtime only. <<format-reach>> is the
-whole truth of the matter and no reader should infer more from the shared name.
+The other three reach the five carrier syntaxes of <<format-reach>> and the ODT
+and DOCX hub lanes (ODT parse to the canonical model; DOCX parse and canonical
+serialization), and none of the remaining Ruby-side spokes, so HTML, CHAM,
+OSCAL and the two Mirror serializations remain reachable from one runtime only.
+<<format-reach>> is the whole truth of the matter and no reader should infer
+more from the shared name.
 
 The Ruby binding pins the engine by revision.:: The Ruby gem's native extension
 is built against a pinned source revision of the engine rather than against the
