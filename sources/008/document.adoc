@@ -294,8 +294,13 @@ has found a binding defect, and there is no third possibility.
 The engine's bundled sealed artifacts are the AsciiDoc, Markdown, LaTeX,
 reStructuredText and Selagraph grammars, and it carries the transform to the
 canonical model and the serializer of all five. Every runtime therefore reaches
-all five end to end. The Ruby runtime additionally carries format spokes
-implemented on the Ruby side, which no other runtime reaches.
+all five end to end. The engine also carries an HTML lane through moxml-rs and
+leptris-rs — parsing HTML straight to the canonical model and serializing it
+back, with no PARG grammar and no format-model layer — and the CoreModel to
+Mirror serializer, which is serializer-only; every runtime reaches both, except
+that the HTML lane compiles out on native Windows. The Ruby runtime additionally
+carries format spokes implemented on the Ruby side, which no other runtime
+reaches.
 
 [cols="2,1,1,1,1",options="header"]
 |===
@@ -341,9 +346,17 @@ transforms that model to the canonical one and back, and serializes the syntax
 again. A reach of one direction only would be stated as `parse`; no row carries
 that value today.
 
-The Ruby runtime additionally carries spokes for HTML, DOCX, ODT, CHAM, OSCAL and
-the two Mirror serializations, which CD 1 catalogues and which no other runtime
-reaches.
+HTML is not listed with the five carrier syntaxes because it has no sealed
+grammar and no format model: its lane is a hub lane only (`parse` —, `hub` ✓ in
+<<conformance-reach>>), reached by every runtime except on native Windows, where
+the engine compiles the HTML layer out. The CoreModel to Mirror serializer is
+likewise outside the table: it is serializer-only (there is no Mirror parse
+lane), produces the ProseMirror-compatible Mirror node tree whose JSON and YAML
+serializations are the two Mirror output formats, and is reached from all four
+runtimes.
+
+The Ruby runtime additionally carries spokes for DOCX, ODT, CHAM and OSCAL, which
+CD 1 catalogues and which no other runtime reaches.
 
 [[conformance-reach]]
 === Reach of the sealed-corpus conformance
@@ -362,19 +375,22 @@ The reach is generated from `native_reach` in the sealed manifest
 TypeScript — generates its own covered / not covered statement from that same
 field. The table is reproduced here exactly as the manifest states it:
 
-[cols="2,1,1,3",options="header"]
+[cols="2,1,1,1,3",options="header"]
 |===
 | Carrier syntax
 | `parse`
 | `hub`
+| `mirror`
 | What a sealed vector for it proves
 
 | AsciiDoc (CD 3)
 | ✓
 | ✓
-| Cross-runtime parity at both layers: the engine's parse and its canonical transform + serializer are compared with the Ruby lane, vector by vector.
+| ✓
+| Cross-runtime parity at every sealed layer: the engine's parse, its canonical transform + serializer, and its CoreModel to Mirror projection are compared with the Ruby lane, vector by vector.
 
 | Markdown (CD 4)
+| ✓
 | ✓
 | ✓
 | Same as AsciiDoc.
@@ -382,31 +398,45 @@ field. The table is reproduced here exactly as the manifest states it:
 | LaTeX (CD 5)
 | ✓
 | ✓
-| Same as AsciiDoc.
+| —
+| Same as AsciiDoc for the parse and hub layers; no Mirror vector is sealed.
 
 | reStructuredText (CD 6)
 | ✓
 | ✓
-| Same as AsciiDoc.
+| —
+| Same as LaTeX.
 
 | Selagraph
 | ✓
 | ✓
-| Same as AsciiDoc.
+| —
+| Same as LaTeX.
+
+| HTML
+| —
+| ✓
+| ✓
+| Hub and Mirror only: HTML has no format-model layer. The engine parses HTML straight to the canonical model and serializes it back through moxml-rs and leptris-rs, and the mirror vector pins the CoreModel to Mirror projection.
 |===
 
-Today every lane is ✓: all five carrier syntaxes carry a `model_bindings`
-table, and the engine carries their transform to the canonical model and their
-serializer. A lane marked — would be reported by every runner as *not covered*,
-never as a pass: a vector for a parse-only format would run its format-model
-comparison and its hub layer would be counted as uncovered. A mark is a
-statement about ceradoc-ruby's engine pin, not about the engine: a lane the
-engine carries but the pinned revision predates is recorded as not covered
-until the pin and the Ruby shadow lane land (reStructuredText's hub lane was
-recorded that way between ceradoc-rs#42 and ceradoc-ruby#695). The reach table
-above and this table are therefore two different statements — what a runtime
-reaches, and what the sealed corpus has so far proven cross-runtime — and the
-second catches up with the first when the pin moves.
+Today every parse and hub lane of every carrier syntax is ✓: all five carrier
+syntaxes carry a `model_bindings` table, and the engine carries their transform
+to the canonical model and their serializer. The `mirror` column records the
+serializer-only CoreModel to Mirror lane, which the engine carries and seals for
+AsciiDoc, Markdown and HTML; there is no Mirror parse lane. HTML carries a hub
+lane only — the engine's moxml/leptris lane, with no `model_bindings` table —
+and is stated `parse` —, `hub` ✓, `mirror` ✓ in the manifest. A lane marked —
+would be reported by every runner as *not covered*, never as a pass: a vector
+for a parse-only format would run its format-model comparison and its hub layer
+would be counted as uncovered. A mark is a statement about ceradoc-ruby's engine
+pin, not about the engine: a lane the engine carries but the pinned revision
+predates is recorded as not covered until the pin and the Ruby shadow lane land
+(reStructuredText's hub lane was recorded that way between ceradoc-rs#42 and
+ceradoc-ruby#695). The reach table above and this table are therefore two
+different statements — what a runtime reaches, and what the sealed corpus has so
+far proven cross-runtime — and the second catches up with the first when the pin
+moves.
 
 === The three latecomers, and what their parity is worth
 
@@ -465,11 +495,14 @@ The package bundles the sealed artifacts of all five grammars, so a caller
 constructs an engine with no arguments for AsciiDoc and reaches the other four
 through the entry points named for them, each of which loads the artifact of its
 own grammar; a caller who needs a different sealed grammar passes its artifact
-text, and the engine verifies the checksum before running.
+text, and the engine verifies the checksum before running. The package also
+exposes the engine's HTML hub lane (`parse_html_to_core` and `core_to_html`) and
+its CoreModel to Mirror serializer (`core_to_mirror`).
 
-One entry point is not uniform across platforms: the three `*_to_html`
-conversions are absent on Windows, where the engine compiles its HTML layer out.
-The package states this rather than leaving a caller to discover it.
+One platform limit applies to the HTML lane: `parse_html_to_core`,
+`core_to_html` and the three `*_to_html` conversions are absent on Windows,
+where the engine compiles its HTML layer out. The package states this rather
+than leaving a caller to discover it.
 
 === JavaScript and WebAssembly
 
@@ -483,15 +516,16 @@ The package bundles the sealed artifacts of all five grammars and exposes
 generated TypeScript declarations for the model types, so the canonical model is
 typed at the call site rather than described in prose. A caller who needs a
 different sealed grammar passes its artifact text, and the engine verifies the
-checksum before running.
+checksum before running. The package also exposes the engine's HTML hub lane
+(`parseHtmlToCore` and `coreToHtml`) and its CoreModel to Mirror serializer
+(`coreToMirror`), which the WebAssembly target reaches through the engine's
+leptris-rs WebAssembly build.
 
-Two limits follow from the target and are stated rather than left to be
-discovered. The package exposes no `*_to_html` conversion at all: the engine
-compiles its HTML layer out on WebAssembly, so this runtime's reach stops at
-Markdown and AsciiDoc as conversion targets. And the generated declarations
-cover the AsciiDoc, Markdown and canonical model layers only, so the LaTeX,
-reStructuredText and Selagraph format models are typed at the call site by their
-wire discriminator rather than by generated structures.
+One limit follows from the target and is stated rather than left to be
+discovered: the generated declarations cover the AsciiDoc, Markdown and
+canonical model layers only, so the LaTeX, reStructuredText and Selagraph format
+models are typed at the call site by their wire discriminator rather than by
+generated structures.
 
 === Ruby
 
@@ -510,10 +544,12 @@ Two respects in which the runtimes are not at parity are stated here, because a
 document that implies parity is worse than one that records a gap.
 
 Reach is not uniform.:: The Ruby runtime reaches every format CD 1 catalogues.
-The other three reach the five carrier syntaxes of <<format-reach>> and none of
-the Ruby-side spokes, so HTML, DOCX, ODT, CHAM, OSCAL and the two Mirror
-serializations remain reachable from one runtime only. <<format-reach>> is the
-whole truth of the matter and no reader should infer more from the shared name.
+The other three reach the five carrier syntaxes of <<format-reach>>, the HTML
+hub lane and the CoreModel to Mirror serializer, and none of the remaining
+Ruby-side spokes, so DOCX, ODT, CHAM and OSCAL remain reachable from one
+runtime only. HTML itself compiles out on native Windows in every runtime but
+the WebAssembly one. <<format-reach>> is the whole truth of the matter and no
+reader should infer more from the shared name.
 
 The Ruby binding pins the engine by revision.:: The Ruby gem's native extension
 is built against a pinned source revision of the engine rather than against the
