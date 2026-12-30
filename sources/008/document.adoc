@@ -55,6 +55,17 @@ This document does not specify an installation procedure. It states what each
 package contains and what the caller of that package is entitled to rely on; the
 mechanics of installation belong to each package's own documentation.
 
+Ceradoc is the syntax-processing stage of the document-graph pipeline defined in
+CD 1, *The document-graph pipeline*: an authoring syntax — Selagraph, AsciiDoc,
+Markdown, LaTeX, reStructuredText or another carrier syntax — is parsed by the
+Ceradoc syntax processor into the canonical document model, including the
+Metanorma flavor document profile; the Metanorma publishing toolchain then
+consumes that model and profile and produces the artifacts. A document profile
+belongs to the Selagraph/Ceradoc layer and is consumed within Metanorma; it is
+not a LutaML LML construct. This document states the reach of the runtimes as
+syntax processors; Metanorma does not parse Selagraph or any other carrier
+syntax directly.
+
 === Conformance
 
 A conforming Ceradoc runtime SHALL parse a document through the shared sealed
@@ -78,7 +89,7 @@ NOT imply a reach it does not have.
 * CD 4: Markdown superset
 * CD 5: LaTeX superset
 * CD 6: reStructuredText superset
-* link:https://www.selagraph.org/docs/[Selagraph 1: Selagraph syntax]
+* link:https://www.selagraph.org/docs/[Selagraph specifications]
 
 == Terms and definitions
 
