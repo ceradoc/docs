@@ -29,9 +29,9 @@ Markdown, LaTeX, reStructuredText or another carrier syntax — is parsed by the
 Ceradoc syntax processor into the canonical document model, including the
 Metanorma flavor document profile; the Metanorma publishing toolchain then
 consumes that model and the document profile and produces the artifacts. The
-document profile belongs to the Selagraph/Ceradoc layer and is consumed within
-Metanorma; it is not a LutaML LML construct, and Metanorma does not parse
-Selagraph or any other carrier syntax directly.
+document profile is assigned at the Ceradoc layer for any carrier syntax and is
+consumed within Metanorma; it is not a LutaML LML construct, and Metanorma does
+not parse Selagraph or any other carrier syntax directly.
 
 The collection is named and organized as a numbered series, one directory per
 specification under `sources/`:
@@ -58,10 +58,10 @@ grammars and the same canonical document model.
 The Selagraph syntax was previously specified in this collection. It is now
 specified in its own collection, the Selagraph specifications, published at
 link:https://www.selagraph.org/docs/[www.selagraph.org/docs/]. Selagraph is a
-carrier syntax: its language, model and document-profile layer is specified and
-owned by the Selagraph specifications and language engine, separately from
-Ceradoc's Selagraph spoke, which converts between Selagraph syntax and the
-canonical document model.
+carrier syntax: its language and model are specified and owned by the Selagraph
+specifications and language engine, separately from Ceradoc's Selagraph spoke,
+which converts between Selagraph syntax and the canonical document model and
+assigns the document-profile labels there.
 
 A reader who wants to know which package to install, what each package contains,
 and which carrier syntaxes each runtime reaches should read

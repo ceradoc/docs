@@ -61,8 +61,9 @@ Markdown, LaTeX, reStructuredText or another carrier syntax — is parsed by the
 Ceradoc syntax processor into the canonical document model, including the
 Metanorma flavor document profile; the Metanorma publishing toolchain then
 consumes that model and profile and produces the artifacts. A document profile
-belongs to the Selagraph/Ceradoc layer and is consumed within Metanorma; it is
-not a LutaML LML construct. This document states the reach of the runtimes as
+is assigned at the Ceradoc layer for any carrier syntax and is consumed within
+Metanorma; it is not a LutaML LML construct. This document states the reach of
+the runtimes as
 syntax processors; Metanorma does not parse Selagraph or any other carrier
 syntax directly.
 
