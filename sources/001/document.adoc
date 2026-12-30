@@ -1,7 +1,7 @@
 = CD 1: Ceradoc generic document model
 :docnumber: 1
-:edition: 1
-:revdate: 2026-12-25
+:edition: 2
+:revdate: 2026-12-30
 :copyright-year: 2026
 :language: en
 :title: Ceradoc generic document model
@@ -40,6 +40,10 @@ This document:
   depends on;
 * defines the terms /round-trip/ and /conversion/, which are routinely confused
   and which this series uses with distinct meanings;
+* defines the document-graph pipeline from an authoring syntax through the
+  Ceradoc syntax processor and the canonical document model, including the
+  Metanorma flavor document profile, to the artifacts the Metanorma publishing
+  toolchain produces, and states the ownership of the document profile;
 * states the conformance criteria for a model layer and for a spoke.
 
 This document does not specify any individual carrier syntax. Carrier syntaxes
@@ -48,7 +52,9 @@ by the link:https://www.selagraph.org/docs/[Selagraph specifications]. The rule
 governing how a carrier syntax declares an extended semantic is specified in
 CD 2. The runtimes through which the model is reached are specified in CD 8,
 together with the requirement that a document parses to the same canonical
-model in each of them.
+model in each of them. The pipeline in which a spoke operates, and the
+ownership of the document profile, is specified in
+<<document-graph-pipeline>>.
 
 === Conformance
 
@@ -95,6 +101,12 @@ and its two transformers
 === format model
 the document model that belongs to one spoke, shaped like that spoke's own
 syntax
+
+=== document profile
+the Metanorma flavor document scheme: the labels that say what a node means
+for downstream processing, assigned at the Ceradoc layer whatever carrier
+syntax the document arrived in, and consumed within Metanorma; it is not a
+LutaML LML construct
 
 === carrier syntax
 the markup language a document is written in, considered as a vehicle for
@@ -265,6 +277,122 @@ A spoke that only parses, or only serializes, is conforming. `odt` is an
 input-only spoke; `oscal` and the two Mirror formats are output-only spokes.
 Round-trip is not definable for a one-way spoke, and a one-way SHALL NOT be
 described as round-tripping.
+
+[[document-graph-pipeline]]
+== The document-graph pipeline
+
+A Ceradoc spoke is the processing stage of a larger pipeline. The pipeline runs
+through four steps, and each step has one owner.
+
+[source,text]
+----
+authoring syntax
+  │
+  ▼
+Ceradoc syntax processor
+  │
+  ▼
+canonical document model (including the Metanorma flavor document profile)
+  │
+  ▼
+Metanorma publishing toolchain
+  │
+  ▼
+artifacts
+----
+
+[cols="1,2,2",options="header"]
+|===
+| Step | What it is | Owner
+
+| 1
+| authoring syntax: Selagraph, AsciiDoc, Markdown, LaTeX, reStructuredText or
+  another carrier syntax
+| the document author
+
+| 2
+| Ceradoc syntax processor: the spoke that parses the authoring syntax into its
+  format model and lifts it into `Ceradoc::CoreModel`
+| Ceradoc
+
+| 3
+| canonical document model, including the document profile of the target
+  Metanorma flavor
+| Ceradoc; the document profile is assigned at the Ceradoc layer
+
+| 4
+| Metanorma publishing toolchain: consumes the canonical model and the document
+  profile and produces the artifacts
+| Metanorma
+|===
+
+=== Document profile
+
+A /document profile/ is the Metanorma flavor document scheme: the model that
+determines what a Metanorma document can and cannot contain. For example, the
+`iso-standard` profile determines the clauses, figures, tables and bibliographic
+items a Metanorma ISO document may contain.
+
+A document profile is assigned at the Ceradoc layer, whatever carrier syntax
+the document arrived in: the Ceradoc syntax processor parses the chosen syntax
+and labels the nodes of the canonical document model with the profile — for
+example an AsciiDoc section heading `Bibliography` (or the `[bibliography]`
+style) labels the section `bibliography`, a `NOTE:` admonition labels the block
+`note`, an example block labels it `example`, and a Selagraph typed section
+carries the same kind of label (`type: iso-standard.section.scope`).
+Downstream processing consumes the labels from the canonical document model
+instead of re-reading the source syntax, and the Metanorma publishing toolchain
+reads the canonical model and the profile together when it produces an
+artifact.
+
+A document profile is not a LutaML LML construct. LutaML (`lutaml` and
+`lutaml-rs`) is the data-model library; LML is its model-schema language.
+LutaML does not own or parse document-profile syntax. Where Ceradoc's LML
+model-schema lane compiles an LML model schema, it does so through LutaML's
+LML runtime; that lane is not the document-profile mechanism and does not
+define a Metanorma flavor.
+
+=== Selagraph as a carrier syntax
+
+Selagraph is a carrier syntax. Its language and model are separate from
+Ceradoc's document conversion spoke, and the two are owned separately.
+
+[cols="2,3",options="header"]
+|===
+| Responsibility | Owner
+
+| the Selagraph language and its model: parsing and processing Selagraph syntax
+| the link:https://www.selagraph.org/docs/[Selagraph specifications] and the
+  Selagraph language engine,
+  link:https://github.com/selagraph/selagraph-rs[`selagraph-rs`]
+
+| conversion of a Selagraph document between its syntax and the canonical
+  document model (`Ceradoc::CoreModel`), and assigning the document-profile
+  labels on that model
+| the Selagraph spoke of Ceradoc (`ceradoc-rs` and its runtime bindings)
+
+| consumption of the canonical document model and the document profile to
+  produce published artifacts
+| Metanorma
+|===
+
+Parsing of the Selagraph language belongs to the Selagraph language layer
+(`selagraph-rs` and the Selagraph specifications); document conversion —
+parsing a Selagraph document into Ceradoc's format model and lifting it to and
+from `Ceradoc::CoreModel` — belongs to the Ceradoc Selagraph spoke, where the
+document-profile labels are assigned. Ceradoc SHALL NOT carry a second, private
+parser for the Selagraph language.
+
+A conforming Metanorma deployment SHALL consume the canonical model and the
+document profile through Ceradoc, and SHALL NOT parse Selagraph or any other
+carrier syntax directly. Ceradoc SHALL NOT ask LutaML (`lutaml` or `lutaml-rs`)
+to parse carrier syntax or assign document-profile labels.
+
+In one sentence: Selagraph is a carrier syntax; Ceradoc is the multi-syntax
+processor that parses the chosen syntax into the canonical document model,
+including the Metanorma flavor document profile; Metanorma is the publishing
+document, model and graph toolchain that consumes the model and the profile and
+produces the artifacts.
 
 == The CoreModel
 
